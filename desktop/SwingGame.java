@@ -36,6 +36,10 @@ public class SwingGame {
     private JTextArea logArea;
     private JTextArea statsArea;
 
+    private JLabel coinPowerTitleLabel;
+    private JLabel coinPowerDescLabel;
+    private JButton coinPowerButton;
+
     private final List<JButton> shopButtons = new ArrayList<>();
     private Timer autoClickTimer;
 
@@ -44,9 +48,9 @@ public class SwingGame {
     }
 
     public void start() {
-        frame = new JFrame("Click Drop (v0.4)");
+        frame = new JFrame("Click Drop (v0.5)");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(760, 520);
+        frame.setSize(760, 540);
         frame.setLocationRelativeTo(null);
 
         JTabbedPane tabs = new JTabbedPane();
@@ -119,6 +123,33 @@ public class SwingGame {
         JPanel listPanel = new JPanel();
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
 
+        // Melhoria escalonavel da area 1 (ate nivel 3)
+        JPanel powerRow = new JPanel(new BorderLayout(10, 4));
+        powerRow.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createEtchedBorder(),
+                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+
+        coinPowerTitleLabel = new JLabel("");
+        coinPowerTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+        coinPowerTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+        coinPowerDescLabel = new JLabel("");
+        coinPowerDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        coinPowerDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+
+        JPanel powerInfo = new JPanel(new GridLayout(2, 1));
+        powerInfo.add(coinPowerTitleLabel);
+        powerInfo.add(coinPowerDescLabel);
+
+        coinPowerButton = new JButton("Comprar");
+        coinPowerButton.setPreferredSize(new Dimension(150, 38));
+        coinPowerButton.addActionListener(e -> handleBuyCoinPower());
+
+        powerRow.add(powerInfo, BorderLayout.CENTER);
+        powerRow.add(coinPowerButton, BorderLayout.EAST);
+
+        listPanel.add(powerRow);
+        listPanel.add(Box.createVerticalStrut(10));
+
         List<TierDefinition> catalog = engine.getCatalog();
         for (TierDefinition tier : catalog) {
             JPanel row = new JPanel(new BorderLayout(10, 4));
@@ -137,7 +168,7 @@ public class SwingGame {
             info.add(desc);
 
             JButton buyBtn = new JButton("Comprar");
-            buyBtn.setPreferredSize(new Dimension(130, 38));
+            buyBtn.setPreferredSize(new Dimension(150, 38));
             buyBtn.addActionListener(e -> handleBuyTier(tier));
 
             shopButtons.add(buyBtn);
@@ -165,7 +196,8 @@ public class SwingGame {
     }
 
     private void setupAutoClickTimer() {
-        autoClickTimer = new Timer(2000, e -> {
+        int intervalMs = Math.max(1, engine.getAutoClickIntervalSeconds()) * 1000;
+        autoClickTimer = new Timer(intervalMs, e -> {
             if (!engine.hasAutoClicker()) {
                 return;
             }
@@ -181,6 +213,17 @@ public class SwingGame {
     private void handleManualClick() {
         ClickResult result = engine.click();
         appendLog(formatClickResult(result));
+        refreshAll();
+    }
+
+    private void handleBuyCoinPower() {
+        int prevLevel = engine.getCoinPowerLevel();
+        if (engine.buyCoinPowerUpgrade()) {
+            appendLog("[LOJA] Moeda por acerto subiu para nivel " + engine.getCoinPowerLevel()
+                    + " (base: " + engine.getCurrentBaseReward() + " moedas)");
+        } else if (prevLevel < engine.getMaxCoinPowerLevel()) {
+            appendLog("[LOJA] Moedas insuficientes para o nivel " + (prevLevel + 1));
+        }
         refreshAll();
     }
 
@@ -230,6 +273,23 @@ public class SwingGame {
         coinsLabel.setText("Moedas: " + s.getCoins());
         luckLabel.setText("Sorte: " + engine.getLuckLabel());
 
+        int lvl = engine.getCoinPowerLevel();
+        int maxLvl = engine.getMaxCoinPowerLevel();
+        long currentBase = engine.getCurrentBaseReward();
+        if (engine.isCoinPowerMaxed()) {
+            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + maxLvl + " - MAX)");
+            coinPowerDescLabel.setText("Ganho base por acerto: " + currentBase + " moedas (limite da Area 1).");
+            coinPowerButton.setText("Maximo");
+            coinPowerButton.setEnabled(false);
+        } else {
+            long nextCost = engine.getNextCoinPowerCost();
+            long nextReward = currentBase + 1;
+            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + maxLvl + " - " + nextCost + " moedas)");
+            coinPowerDescLabel.setText("Sobe o ganho base por acerto de " + currentBase + " para " + nextReward + " moedas.");
+            coinPowerButton.setText("Comprar (" + nextCost + ")");
+            coinPowerButton.setEnabled(s.getCoins() >= nextCost);
+        }
+
         List<TierDefinition> catalog = engine.getCatalog();
         for (int i = 0; i < catalog.size(); i++) {
             TierDefinition tier = catalog.get(i);
@@ -250,18 +310,22 @@ public class SwingGame {
         statsArea.setText(String.format(
                 "Area maxima liberada : %d%n" +
                 "Sorte atual          : %s%n" +
+                "Peso do clique       : Nv. %d/%d (base: %d moedas/acerto)%n" +
                 "Moedas atuais        : %d%n" +
                 "Total ganho          : %d%n" +
                 "Total gasto          : %d%n" +
                 "Cliques totais       : %d (manual: %d | auto: %d)%n" +
                 "Acertos              : %d (%.1f%%)%n" +
                 "Falhas               : %d%n" +
-                "Criticos armados     : %d%n" +
+                "Criticos armados      : %d%n" +
                 "Maior seq. acertos   : %d%n" +
                 "Maior seq. falhas    : %d%n" +
                 "Tiers comprados      : %d / %d%n",
                 s.getUnlockedAreaOrder(),
                 engine.getLuckLabel(),
+                lvl,
+                maxLvl,
+                currentBase,
                 s.getCoins(),
                 s.getLifetimeCoinsEarned(),
                 s.getTotalCoinsSpent(),

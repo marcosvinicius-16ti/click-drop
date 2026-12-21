@@ -13,6 +13,7 @@ public class TierDefinition {
     private final double critChance;
     private final boolean unlocksAutoClicker;
     private final int autoClickIntervalSeconds;
+    private final double autoClickHitChance;
     private final boolean unlocksNextArea;
 
     public TierDefinition(
@@ -28,6 +29,7 @@ public class TierDefinition {
             double critChance,
             boolean unlocksAutoClicker,
             int autoClickIntervalSeconds,
+            double autoClickHitChance,
             boolean unlocksNextArea) {
         this.id = id;
         this.areaId = areaId;
@@ -41,6 +43,7 @@ public class TierDefinition {
         this.critChance = critChance;
         this.unlocksAutoClicker = unlocksAutoClicker;
         this.autoClickIntervalSeconds = autoClickIntervalSeconds;
+        this.autoClickHitChance = autoClickHitChance;
         this.unlocksNextArea = unlocksNextArea;
     }
 
@@ -56,5 +59,6 @@ public class TierDefinition {
     public double getCritChance() { return critChance; }
     public boolean isUnlocksAutoClicker() { return unlocksAutoClicker; }
     public int getAutoClickIntervalSeconds() { return autoClickIntervalSeconds; }
+    public double getAutoClickHitChance() { return autoClickHitChance; }
     public boolean isUnlocksNextArea() { return unlocksNextArea; }
 }

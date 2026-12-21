@@ -12,6 +12,8 @@ import java.util.Random;
 public class GameEngine {
     private static final double INITIAL_HIT_CHANCE = 0.15;
     private static final long INITIAL_BASE_REWARD = 1;
+    private static final int MAX_COIN_POWER_LEVEL = 3;
+    private static final long[] COIN_POWER_COSTS = { 35L, 80L, 150L };
     private static final String AREA_1_ID = "area_1";
     private static final String AREA_1_NAME = "Sorte de principiante";
 
@@ -35,43 +37,44 @@ public class GameEngine {
                 "one_leaf_clover", AREA_1_ID, 1,
                 "Trevo de uma folha",
                 "Aumenta 10% da sua sorte atual.",
-                20, 0.10, 0, false, 0.0, false, 0, false));
+                20, 0.10, 0, false, 0.0, false, 0, 0.0, false));
         tiers.add(new TierDefinition(
                 "lucky_click", AREA_1_ID, 1,
                 "Clique da sorte",
                 "Aumenta 15% da sua sorte atual.",
-                60, 0.15, 0, false, 0.0, false, 0, false));
+                60, 0.15, 0, false, 0.0, false, 0, 0.0, false));
         tiers.add(new TierDefinition(
                 "golden_finger", AREA_1_ID, 1,
                 "Dedo de ouro",
                 "Aumenta 15% da sorte atual e desbloqueia critico: 20% de chance de dobrar o proximo clique.",
-                100, 0.15, 0, true, 0.20, false, 0, false));
+                100, 0.15, 0, true, 0.20, false, 0, 0.0, false));
         tiers.add(new TierDefinition(
                 "ghost_hand", AREA_1_ID, 1,
                 "Mao fantasma",
-                "Clica automaticamente a cada 2 segundos, podendo sofrer efeito do critico.",
-                130, 0.0, 0, false, 0.0, true, 2, false));
+                "Clica automaticamente a cada 2 segundos com 65% de chance de acerto, podendo sofrer efeito do critico.",
+                130, 0.0, 0, false, 0.0, true, 2, 0.65, false));
         tiers.add(new TierDefinition(
                 "step_ahead", AREA_1_ID, 1,
                 "Um passo a frente",
                 "Aumenta 25% da sorte atual e desbloqueia a proxima area.",
-                280, 0.25, 0, false, 0.0, false, 0, true));
+                280, 0.25, 0, false, 0.0, false, 0, 0.0, true));
         return Collections.unmodifiableList(tiers);
     }
 
     public ClickResult click() {
-        return executeClick(false);
+        double hitChance = Math.min(1.0, getCurrentHitChance());
+        return executeClick(false, hitChance);
     }
 
     public ClickResult tickAutoClick() {
         if (!hasAutoClicker()) {
             return null;
         }
-        return executeClick(true);
+        double hitChance = Math.min(1.0, getAutoClickHitChance());
+        return executeClick(true, hitChance);
     }
 
-    private ClickResult executeClick(boolean isAutoClick) {
-        double hitChance = Math.min(1.0, getCurrentHitChance());
+    private ClickResult executeClick(boolean isAutoClick, double hitChance) {
         boolean doubledFromPrevious = state.isNextClickDoubleArmed();
         state.setNextClickDoubleArmed(false);
 
@@ -113,6 +116,37 @@ public class GameEngine {
         return 0;
     }
 
+    public double getAutoClickHitChance() {
+        for (TierDefinition tier : catalog) {
+            if (state.hasTier(tier.getId()) && tier.isUnlocksAutoClicker()) {
+                return tier.getAutoClickHitChance();
+            }
+        }
+        return 0.0;
+    }
+
+    public int getCoinPowerLevel() { return state.getCoinPowerLevel(); }
+    public int getMaxCoinPowerLevel() { return MAX_COIN_POWER_LEVEL; }
+    public boolean isCoinPowerMaxed() { return state.getCoinPowerLevel() >= MAX_COIN_POWER_LEVEL; }
+
+    public long getNextCoinPowerCost() {
+        int lvl = state.getCoinPowerLevel();
+        if (lvl < 0 || lvl >= COIN_POWER_COSTS.length) {
+            return -1L;
+        }
+        return COIN_POWER_COSTS[lvl];
+    }
+
+    public boolean buyCoinPowerUpgrade() {
+        if (isCoinPowerMaxed()) return false;
+        long cost = getNextCoinPowerCost();
+        if (cost < 0 || state.getCoins() < cost) return false;
+
+        state.spendCoins(cost);
+        state.incrementCoinPowerLevel();
+        return true;
+    }
+
     public boolean buyTier(String tierId) {
         TierDefinition tier = findTierById(tierId);
         if (tier == null || state.hasTier(tierId)) return false;
@@ -150,7 +184,7 @@ public class GameEngine {
     }
 
     public long getCurrentBaseReward() {
-        long total = INITIAL_BASE_REWARD;
+        long total = INITIAL_BASE_REWARD + state.getCoinPowerLevel();
         for (TierDefinition tier : catalog) {
             if (state.hasTier(tier.getId())) {
                 total += tier.getBaseRewardBonus();

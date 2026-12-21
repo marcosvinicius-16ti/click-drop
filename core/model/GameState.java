@@ -23,6 +23,7 @@ public class GameState {
 
     private boolean nextClickDoubleArmed;
     private int unlockedAreaOrder = 1;
+    private int coinPowerLevel = 0;
 
     private final Set<String> purchasedTiers = new HashSet<>();
 
@@ -76,6 +77,9 @@ public class GameState {
     public boolean hasTier(String tierId) {
         return purchasedTiers.contains(tierId);
     }
+
+    public int getCoinPowerLevel() { return coinPowerLevel; }
+    public void incrementCoinPowerLevel() { this.coinPowerLevel++; }
 
     public boolean isNextClickDoubleArmed() { return nextClickDoubleArmed; }
     public void setNextClickDoubleArmed(boolean armed) { this.nextClickDoubleArmed = armed; }
