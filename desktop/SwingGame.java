@@ -1,6 +1,7 @@
 package desktop;
 
 import core.engine.GameEngine;
+import core.model.AchievementDefinition;
 import core.model.ClickResult;
 import core.model.GameState;
 import core.model.TierDefinition;
@@ -18,13 +19,19 @@ import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 public class SwingGame {
+    private static final long MANUAL_DPS_WINDOW_MS = 5000L;
+
     private final GameEngine engine;
     private JFrame frame;
 
@@ -40,8 +47,17 @@ public class SwingGame {
     private JLabel coinPowerDescLabel;
     private JButton coinPowerButton;
 
+    private JLabel achievementsCountLabel;
+    private JPanel achievementsGridPanel;
+    private JLabel detailTitleLabel;
+    private JLabel detailDescLabel;
+    private JLabel detailBuffLabel;
+    private String selectedAchievementId;
+
     private final List<JButton> shopButtons = new ArrayList<>();
+    private final Deque<long[]> recentManualGains = new ArrayDeque<>();
     private Timer autoClickTimer;
+    private Timer hudTimer;
 
     public SwingGame(GameEngine engine) {
         this.engine = engine;
@@ -50,17 +66,18 @@ public class SwingGame {
     public void start() {
         frame = new JFrame("Click Drop (v0.5)");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        frame.setSize(760, 540);
+        frame.setSize(780, 560);
         frame.setLocationRelativeTo(null);
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Jogo", buildPlayTab());
         tabs.addTab("Loja", buildShopTab());
+        tabs.addTab("Conquistas", buildAchievementsTab());
         tabs.addTab("Estatisticas", buildStatsTab());
 
         frame.setContentPane(tabs);
         refreshAll();
-        setupAutoClickTimer();
+        setupTimers();
 
         frame.setVisible(true);
     }
@@ -123,7 +140,6 @@ public class SwingGame {
         JPanel listPanel = new JPanel();
         listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
 
-        // Melhoria escalonavel da area 1 (ate nivel 3)
         JPanel powerRow = new JPanel(new BorderLayout(10, 4));
         powerRow.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createEtchedBorder(),
@@ -131,9 +147,7 @@ public class SwingGame {
 
         coinPowerTitleLabel = new JLabel("");
         coinPowerTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        coinPowerTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
         coinPowerDescLabel = new JLabel("");
-        coinPowerDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
         coinPowerDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
 
         JPanel powerInfo = new JPanel(new GridLayout(2, 1));
@@ -183,6 +197,41 @@ public class SwingGame {
         return panel;
     }
 
+    private JPanel buildAchievementsTab() {
+        JPanel panel = new JPanel(new BorderLayout(12, 12));
+        panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+
+        achievementsCountLabel = new JLabel("Descobertas: 0 / 0");
+        achievementsCountLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+        panel.add(achievementsCountLabel, BorderLayout.NORTH);
+
+        achievementsGridPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
+        achievementsGridPanel.setBackground(new Color(28, 28, 32));
+        JScrollPane gridScroll = new JScrollPane(achievementsGridPanel);
+        gridScroll.setBorder(BorderFactory.createTitledBorder("Mural de conquistas (clique em um icone)"));
+        panel.add(gridScroll, BorderLayout.CENTER);
+
+        JPanel detailPanel = new JPanel(new GridLayout(3, 1, 4, 4));
+        detailPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createTitledBorder("Detalhes"),
+                BorderFactory.createEmptyBorder(8, 12, 8, 12)));
+
+        detailTitleLabel = new JLabel("Selecione um quadradinho acima.");
+        detailTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
+        detailDescLabel = new JLabel(" ");
+        detailDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        detailBuffLabel = new JLabel(" ");
+        detailBuffLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+        detailBuffLabel.setForeground(new Color(30, 120, 45));
+
+        detailPanel.add(detailTitleLabel);
+        detailPanel.add(detailDescLabel);
+        detailPanel.add(detailBuffLabel);
+        panel.add(detailPanel, BorderLayout.SOUTH);
+
+        return panel;
+    }
+
     private JPanel buildStatsTab() {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
         panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
@@ -195,7 +244,27 @@ public class SwingGame {
         return panel;
     }
 
-    private void setupAutoClickTimer() {
+    private double getManualDps() {
+        long now = System.currentTimeMillis();
+        while (!recentManualGains.isEmpty() && (now - recentManualGains.peekFirst()[0]) > MANUAL_DPS_WINDOW_MS) {
+            recentManualGains.removeFirst();
+        }
+        long sum = 0L;
+        for (long[] entry : recentManualGains) {
+            sum += entry[1];
+        }
+        return sum / (MANUAL_DPS_WINDOW_MS / 1000.0);
+    }
+
+    private double getCombinedDps() {
+        return engine.getEstimatedDps() + getManualDps();
+    }
+
+    private void updateCoinsLabel() {
+        coinsLabel.setText(String.format("Moedas: %d | DPS: %.2f/s", engine.getState().getCoins(), getCombinedDps()));
+    }
+
+    private void setupTimers() {
         int intervalMs = Math.max(1, engine.getAutoClickIntervalSeconds()) * 1000;
         autoClickTimer = new Timer(intervalMs, e -> {
             if (!engine.hasAutoClicker()) {
@@ -204,15 +273,23 @@ public class SwingGame {
             ClickResult result = engine.tickAutoClick();
             if (result != null) {
                 appendLog(formatClickResult(result));
+                logNewAchievements();
                 refreshAll();
             }
         });
         autoClickTimer.start();
+
+        hudTimer = new Timer(250, e -> updateCoinsLabel());
+        hudTimer.start();
     }
 
     private void handleManualClick() {
         ClickResult result = engine.click();
+        if (result.isHit() && result.getCoinsGained() > 0) {
+            recentManualGains.addLast(new long[]{ System.currentTimeMillis(), result.getCoinsGained() });
+        }
         appendLog(formatClickResult(result));
+        logNewAchievements();
         refreshAll();
     }
 
@@ -221,6 +298,7 @@ public class SwingGame {
         if (engine.buyCoinPowerUpgrade()) {
             appendLog("[LOJA] Moeda por acerto subiu para nivel " + engine.getCoinPowerLevel()
                     + " (base: " + engine.getCurrentBaseReward() + " moedas)");
+            logNewAchievements();
         } else if (prevLevel < engine.getMaxCoinPowerLevel()) {
             appendLog("[LOJA] Moedas insuficientes para o nivel " + (prevLevel + 1));
         }
@@ -234,10 +312,35 @@ public class SwingGame {
             if (tier.isUnlocksNextArea()) {
                 statusBannerLabel.setText("Area concluida! Nova area liberada.");
             }
+            logNewAchievements();
         } else {
             appendLog("[LOJA] Nao foi possivel comprar: " + tier.getName());
         }
         refreshAll();
+    }
+
+    private void logNewAchievements() {
+        for (AchievementDefinition a : engine.consumeRecentUnlocks()) {
+            appendLog("[CONQUISTA] Desbloqueada: " + a.getTitle() + " (" + a.getBuffSummary() + ")");
+        }
+    }
+
+    private void updateAchievementDetailPanel(AchievementDefinition a) {
+        if (a == null) {
+            return;
+        }
+        boolean unlocked = engine.isAchievementUnlocked(a.getId());
+        if (!unlocked) {
+            detailTitleLabel.setText("Nao descoberto");
+            detailDescLabel.setText("Continue jogando para revelar esta conquista.");
+            detailBuffLabel.setText("Buff: ???");
+            detailBuffLabel.setForeground(Color.GRAY);
+            return;
+        }
+        detailTitleLabel.setText(a.getTitle());
+        detailDescLabel.setText(a.getDescription());
+        detailBuffLabel.setText("Buff: " + a.getBuffSummary());
+        detailBuffLabel.setForeground(new Color(30, 120, 45));
     }
 
     private String formatClickResult(ClickResult result) {
@@ -267,10 +370,56 @@ public class SwingGame {
         logArea.setCaretPosition(logArea.getDocument().getLength());
     }
 
+    private void refreshAchievementsGrid() {
+        List<AchievementDefinition> list = engine.getAchievements();
+        int unlockedCount = 0;
+        AchievementDefinition selected = null;
+
+        achievementsGridPanel.removeAll();
+        for (AchievementDefinition a : list) {
+            boolean unlocked = engine.isAchievementUnlocked(a.getId());
+            if (unlocked) {
+                unlockedCount++;
+            }
+            if (a.getId().equals(selectedAchievementId)) {
+                selected = a;
+            }
+
+            JButton tile = new JButton(unlocked ? a.getBadge() : "???");
+            tile.setPreferredSize(new Dimension(64, 64));
+            tile.setFont(new Font("SansSerif", Font.BOLD, 16));
+            tile.setFocusPainted(false);
+
+            if (unlocked) {
+                tile.setBackground(new Color(62, 52, 24));
+                tile.setForeground(new Color(255, 224, 110));
+                tile.setBorder(BorderFactory.createLineBorder(new Color(235, 190, 60), 2));
+            } else {
+                tile.setBackground(new Color(45, 45, 52));
+                tile.setForeground(new Color(145, 145, 155));
+                tile.setBorder(BorderFactory.createLineBorder(new Color(85, 85, 95), 1));
+            }
+
+            tile.addActionListener(e -> {
+                selectedAchievementId = a.getId();
+                updateAchievementDetailPanel(a);
+            });
+            achievementsGridPanel.add(tile);
+        }
+
+        achievementsCountLabel.setText("Descobertas: " + unlockedCount + " / " + list.size());
+        achievementsGridPanel.revalidate();
+        achievementsGridPanel.repaint();
+
+        if (selected != null) {
+            updateAchievementDetailPanel(selected);
+        }
+    }
+
     private void refreshAll() {
         GameState s = engine.getState();
         areaLabel.setText("Area: " + engine.getCurrentAreaName());
-        coinsLabel.setText("Moedas: " + s.getCoins());
+        updateCoinsLabel();
         luckLabel.setText("Sorte: " + engine.getLuckLabel());
 
         int lvl = engine.getCoinPowerLevel();
@@ -306,18 +455,22 @@ public class SwingGame {
             }
         }
 
+        refreshAchievementsGrid();
+
         double hitRate = s.getTotalClicks() > 0 ? (s.getTotalHits() * 100.0 / s.getTotalClicks()) : 0.0;
         statsArea.setText(String.format(
                 "Area maxima liberada : %d%n" +
                 "Sorte atual          : %s%n" +
                 "Peso do clique       : Nv. %d/%d (base: %d moedas/acerto)%n" +
+                "Conquistas           : %d / %d (+%.0f%% sorte)%n" +
+                "DPS estimado         : %.2f/s%n" +
                 "Moedas atuais        : %d%n" +
                 "Total ganho          : %d%n" +
                 "Total gasto          : %d%n" +
                 "Cliques totais       : %d (manual: %d | auto: %d)%n" +
                 "Acertos              : %d (%.1f%%)%n" +
                 "Falhas               : %d%n" +
-                "Criticos armados      : %d%n" +
+                "Criticos armados     : %d%n" +
                 "Maior seq. acertos   : %d%n" +
                 "Maior seq. falhas    : %d%n" +
                 "Tiers comprados      : %d / %d%n",
@@ -326,6 +479,10 @@ public class SwingGame {
                 lvl,
                 maxLvl,
                 currentBase,
+                s.getUnlockedAchievements().size(),
+                engine.getAchievements().size(),
+                engine.getAchievementHitChanceBonus() * 100.0,
+                getCombinedDps(),
                 s.getCoins(),
                 s.getLifetimeCoinsEarned(),
                 s.getTotalCoinsSpent(),

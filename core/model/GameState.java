@@ -2,6 +2,7 @@ package core.model;
 
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 public class GameState {
@@ -26,6 +27,7 @@ public class GameState {
     private int coinPowerLevel = 0;
 
     private final Set<String> purchasedTiers = new HashSet<>();
+    private final Set<String> unlockedAchievements = new LinkedHashSet<>();
 
     public void recordHit(long coinsGained, boolean isCritical, boolean isAutoClick) {
         totalClicks++;
@@ -78,6 +80,14 @@ public class GameState {
         return purchasedTiers.contains(tierId);
     }
 
+    public boolean unlockAchievement(String achievementId) {
+        return unlockedAchievements.add(achievementId);
+    }
+
+    public boolean hasAchievement(String achievementId) {
+        return unlockedAchievements.contains(achievementId);
+    }
+
     public int getCoinPowerLevel() { return coinPowerLevel; }
     public void incrementCoinPowerLevel() { this.coinPowerLevel++; }
 
@@ -102,5 +112,9 @@ public class GameState {
 
     public Set<String> getPurchasedTiers() {
         return Collections.unmodifiableSet(purchasedTiers);
+    }
+
+    public Set<String> getUnlockedAchievements() {
+        return Collections.unmodifiableSet(unlockedAchievements);
     }
 }
