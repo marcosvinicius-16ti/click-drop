@@ -1,0 +1,18 @@
+{
+  "coins": 0,
+  "lifetimeCoinsEarned": 0,
+  "totalCoinsSpent": 0,
+  "totalClicks": 0,
+  "totalManualClicks": 0,
+  "totalAutoClicks": 0,
+  "totalHits": 0,
+  "totalMisses": 0,
+  "totalCrits": 0,
+  "currentMissStreak": 0,
+  "longestMissStreak": 0,
+  "currentHitStreak": 0,
+  "longestHitStreak": 0,
+  "nextClickDoubleArmed": false,
+  "unlockedAreaOrder": 1,
+  "purchasedTiers": []
+}

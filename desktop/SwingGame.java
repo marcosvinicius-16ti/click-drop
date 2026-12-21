@@ -1,0 +1,281 @@
+package desktop;
+
+import core.engine.GameEngine;
+import core.model.ClickResult;
+import core.model.GameState;
+import core.model.TierDefinition;
+
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
+import javax.swing.SwingConstants;
+import javax.swing.Timer;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.util.ArrayList;
+import java.util.List;
+
+public class SwingGame {
+    private final GameEngine engine;
+    private JFrame frame;
+
+    private JLabel areaLabel;
+    private JLabel coinsLabel;
+    private JLabel luckLabel;
+    private JLabel statusBannerLabel;
+    private JButton clickButton;
+    private JTextArea logArea;
+    private JTextArea statsArea;
+
+    private final List<JButton> shopButtons = new ArrayList<>();
+    private Timer autoClickTimer;
+
+    public SwingGame(GameEngine engine) {
+        this.engine = engine;
+    }
+
+    public void start() {
+        frame = new JFrame("Click Drop (v0.4)");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setSize(760, 520);
+        frame.setLocationRelativeTo(null);
+
+        JTabbedPane tabs = new JTabbedPane();
+        tabs.addTab("Jogo", buildPlayTab());
+        tabs.addTab("Loja", buildShopTab());
+        tabs.addTab("Estatisticas", buildStatsTab());
+
+        frame.setContentPane(tabs);
+        refreshAll();
+        setupAutoClickTimer();
+
+        frame.setVisible(true);
+    }
+
+    private JPanel buildPlayTab() {
+        JPanel panel = new JPanel(new BorderLayout(12, 12));
+        panel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+
+        JPanel topBar = new JPanel(new GridLayout(1, 3, 10, 0));
+        areaLabel = new JLabel("", SwingConstants.LEFT);
+        coinsLabel = new JLabel("", SwingConstants.CENTER);
+        luckLabel = new JLabel("", SwingConstants.RIGHT);
+
+        Font hudFont = new Font("SansSerif", Font.BOLD, 14);
+        areaLabel.setFont(hudFont);
+        coinsLabel.setFont(hudFont);
+        luckLabel.setFont(hudFont);
+
+        topBar.add(areaLabel);
+        topBar.add(coinsLabel);
+        topBar.add(luckLabel);
+        panel.add(topBar, BorderLayout.NORTH);
+
+        JPanel center = new JPanel();
+        center.setLayout(new BoxLayout(center, BoxLayout.Y_AXIS));
+
+        statusBannerLabel = new JLabel("Pronto para clicar.", SwingConstants.CENTER);
+        statusBannerLabel.setAlignmentX(JLabel.CENTER_ALIGNMENT);
+        statusBannerLabel.setFont(new Font("SansSerif", Font.PLAIN, 14));
+
+        clickButton = new JButton("CLICAR");
+        clickButton.setAlignmentX(JButton.CENTER_ALIGNMENT);
+        clickButton.setPreferredSize(new Dimension(240, 90));
+        clickButton.setMaximumSize(new Dimension(240, 90));
+        clickButton.setFont(new Font("SansSerif", Font.BOLD, 22));
+        clickButton.setFocusPainted(false);
+        clickButton.addActionListener(e -> handleManualClick());
+
+        center.add(Box.createVerticalStrut(24));
+        center.add(statusBannerLabel);
+        center.add(Box.createVerticalStrut(18));
+        center.add(clickButton);
+        center.add(Box.createVerticalStrut(20));
+
+        logArea = new JTextArea(10, 40);
+        logArea.setEditable(false);
+        logArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        JScrollPane logScroll = new JScrollPane(logArea);
+        logScroll.setBorder(BorderFactory.createTitledBorder("Registro de cliques"));
+        center.add(logScroll);
+
+        panel.add(center, BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildShopTab() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+        panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+
+        JPanel listPanel = new JPanel();
+        listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
+
+        List<TierDefinition> catalog = engine.getCatalog();
+        for (TierDefinition tier : catalog) {
+            JPanel row = new JPanel(new BorderLayout(10, 4));
+            row.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createEtchedBorder(),
+                    BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+
+            JLabel title = new JLabel(tier.getName() + " (" + tier.getCost() + " moedas)");
+            title.setFont(new Font("SansSerif", Font.BOLD, 14));
+
+            JLabel desc = new JLabel(tier.getDescription());
+            desc.setFont(new Font("SansSerif", Font.PLAIN, 12));
+
+            JPanel info = new JPanel(new GridLayout(2, 1));
+            info.add(title);
+            info.add(desc);
+
+            JButton buyBtn = new JButton("Comprar");
+            buyBtn.setPreferredSize(new Dimension(130, 38));
+            buyBtn.addActionListener(e -> handleBuyTier(tier));
+
+            shopButtons.add(buyBtn);
+            row.add(info, BorderLayout.CENTER);
+            row.add(buyBtn, BorderLayout.EAST);
+
+            listPanel.add(row);
+            listPanel.add(Box.createVerticalStrut(8));
+        }
+
+        panel.add(new JScrollPane(listPanel), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private JPanel buildStatsTab() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+        panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+
+        statsArea = new JTextArea();
+        statsArea.setEditable(false);
+        statsArea.setFont(new Font("Monospaced", Font.PLAIN, 14));
+
+        panel.add(new JScrollPane(statsArea), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void setupAutoClickTimer() {
+        autoClickTimer = new Timer(2000, e -> {
+            if (!engine.hasAutoClicker()) {
+                return;
+            }
+            ClickResult result = engine.tickAutoClick();
+            if (result != null) {
+                appendLog(formatClickResult(result));
+                refreshAll();
+            }
+        });
+        autoClickTimer.start();
+    }
+
+    private void handleManualClick() {
+        ClickResult result = engine.click();
+        appendLog(formatClickResult(result));
+        refreshAll();
+    }
+
+    private void handleBuyTier(TierDefinition tier) {
+        boolean bought = engine.buyTier(tier.getId());
+        if (bought) {
+            appendLog("[LOJA] Comprado: " + tier.getName());
+            if (tier.isUnlocksNextArea()) {
+                statusBannerLabel.setText("Area concluida! Nova area liberada.");
+            }
+        } else {
+            appendLog("[LOJA] Nao foi possivel comprar: " + tier.getName());
+        }
+        refreshAll();
+    }
+
+    private String formatClickResult(ClickResult result) {
+        String origem = result.isAutoClick() ? "[Mao fantasma]" : "[Manual]";
+        String linha;
+        if (!result.isHit()) {
+            linha = origem + " Falhou (+0)";
+        } else if (result.isDoubledByPreviousCrit()) {
+            linha = origem + " CRITICO 2x! +" + result.getCoinsGained() + " (total: " + result.getTotalCoinsAfter() + ")";
+        } else {
+            linha = origem + " Acertou! +" + result.getCoinsGained() + " (total: " + result.getTotalCoinsAfter() + ")";
+        }
+
+        if (result.isArmedNextClickDouble()) {
+            linha += " | Dedo de ouro armou 2x para o proximo!";
+            statusBannerLabel.setText("PROXIMO CLIQUE ESTA ARMADO (2x)!");
+        } else if (engine.getState().isNextClickDoubleArmed()) {
+            statusBannerLabel.setText("PROXIMO CLIQUE ESTA ARMADO (2x)!");
+        } else {
+            statusBannerLabel.setText(engine.hasAutoClicker() ? "Mao fantasma ativa (a cada 2s)." : "Pronto para clicar.");
+        }
+        return linha;
+    }
+
+    private void appendLog(String text) {
+        logArea.append(text + "\n");
+        logArea.setCaretPosition(logArea.getDocument().getLength());
+    }
+
+    private void refreshAll() {
+        GameState s = engine.getState();
+        areaLabel.setText("Area: " + engine.getCurrentAreaName());
+        coinsLabel.setText("Moedas: " + s.getCoins());
+        luckLabel.setText("Sorte: " + engine.getLuckLabel());
+
+        List<TierDefinition> catalog = engine.getCatalog();
+        for (int i = 0; i < catalog.size(); i++) {
+            TierDefinition tier = catalog.get(i);
+            JButton btn = shopButtons.get(i);
+            if (s.hasTier(tier.getId())) {
+                btn.setText("Comprado");
+                btn.setEnabled(false);
+            } else if (tier.getAreaOrder() > s.getUnlockedAreaOrder()) {
+                btn.setText("Bloqueado");
+                btn.setEnabled(false);
+            } else {
+                btn.setText("Comprar (" + tier.getCost() + ")");
+                btn.setEnabled(s.getCoins() >= tier.getCost());
+            }
+        }
+
+        double hitRate = s.getTotalClicks() > 0 ? (s.getTotalHits() * 100.0 / s.getTotalClicks()) : 0.0;
+        statsArea.setText(String.format(
+                "Area maxima liberada : %d%n" +
+                "Sorte atual          : %s%n" +
+                "Moedas atuais        : %d%n" +
+                "Total ganho          : %d%n" +
+                "Total gasto          : %d%n" +
+                "Cliques totais       : %d (manual: %d | auto: %d)%n" +
+                "Acertos              : %d (%.1f%%)%n" +
+                "Falhas               : %d%n" +
+                "Criticos armados     : %d%n" +
+                "Maior seq. acertos   : %d%n" +
+                "Maior seq. falhas    : %d%n" +
+                "Tiers comprados      : %d / %d%n",
+                s.getUnlockedAreaOrder(),
+                engine.getLuckLabel(),
+                s.getCoins(),
+                s.getLifetimeCoinsEarned(),
+                s.getTotalCoinsSpent(),
+                s.getTotalClicks(),
+                s.getTotalManualClicks(),
+                s.getTotalAutoClicks(),
+                s.getTotalHits(),
+                hitRate,
+                s.getTotalMisses(),
+                s.getTotalCrits(),
+                s.getLongestHitStreak(),
+                s.getLongestMissStreak(),
+                s.getPurchasedTiers().size(),
+                catalog.size()
+        ));
+    }
+}

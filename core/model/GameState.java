@@ -1,0 +1,102 @@
+package core.model;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+public class GameState {
+    private long coins;
+    private long lifetimeCoinsEarned;
+    private long totalCoinsSpent;
+
+    private long totalClicks;
+    private long totalManualClicks;
+    private long totalAutoClicks;
+    private long totalHits;
+    private long totalMisses;
+    private long totalCrits;
+
+    private int currentMissStreak;
+    private int longestMissStreak;
+    private int currentHitStreak;
+    private int longestHitStreak;
+
+    private boolean nextClickDoubleArmed;
+    private int unlockedAreaOrder = 1;
+
+    private final Set<String> purchasedTiers = new HashSet<>();
+
+    public void recordHit(long coinsGained, boolean isCritical, boolean isAutoClick) {
+        totalClicks++;
+        if (isAutoClick) {
+            totalAutoClicks++;
+        } else {
+            totalManualClicks++;
+        }
+        totalHits++;
+        if (isCritical) {
+            totalCrits++;
+        }
+
+        coins += coinsGained;
+        lifetimeCoinsEarned += coinsGained;
+
+        currentMissStreak = 0;
+        currentHitStreak++;
+        if (currentHitStreak > longestHitStreak) {
+            longestHitStreak = currentHitStreak;
+        }
+    }
+
+    public void recordMiss(boolean isAutoClick) {
+        totalClicks++;
+        if (isAutoClick) {
+            totalAutoClicks++;
+        } else {
+            totalManualClicks++;
+        }
+        totalMisses++;
+
+        currentHitStreak = 0;
+        currentMissStreak++;
+        if (currentMissStreak > longestMissStreak) {
+            longestMissStreak = currentMissStreak;
+        }
+    }
+
+    public void spendCoins(long amount) {
+        coins -= amount;
+        totalCoinsSpent += amount;
+    }
+
+    public void addTier(String tierId) {
+        purchasedTiers.add(tierId);
+    }
+
+    public boolean hasTier(String tierId) {
+        return purchasedTiers.contains(tierId);
+    }
+
+    public boolean isNextClickDoubleArmed() { return nextClickDoubleArmed; }
+    public void setNextClickDoubleArmed(boolean armed) { this.nextClickDoubleArmed = armed; }
+    public int getUnlockedAreaOrder() { return unlockedAreaOrder; }
+    public void unlockNextArea() { this.unlockedAreaOrder++; }
+
+    public long getCoins() { return coins; }
+    public long getLifetimeCoinsEarned() { return lifetimeCoinsEarned; }
+    public long getTotalCoinsSpent() { return totalCoinsSpent; }
+    public long getTotalClicks() { return totalClicks; }
+    public long getTotalManualClicks() { return totalManualClicks; }
+    public long getTotalAutoClicks() { return totalAutoClicks; }
+    public long getTotalHits() { return totalHits; }
+    public long getTotalMisses() { return totalMisses; }
+    public long getTotalCrits() { return totalCrits; }
+    public int getCurrentMissStreak() { return currentMissStreak; }
+    public int getLongestMissStreak() { return longestMissStreak; }
+    public int getCurrentHitStreak() { return currentHitStreak; }
+    public int getLongestHitStreak() { return longestHitStreak; }
+
+    public Set<String> getPurchasedTiers() {
+        return Collections.unmodifiableSet(purchasedTiers);
+    }
+}

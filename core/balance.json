@@ -1,0 +1,125 @@
+{
+  "initialHitChance": 0.15,
+  "baseReward": 1,
+  "baseCritMultiplier": 2.0,
+  "roundingMode": "ceil_percent",
+  "autoClickIntervalSeconds": 2,
+  "luckLabels": [
+    {
+      "min": 0.0,
+      "max": 0.2999,
+      "label": "Baixa"
+    },
+    {
+      "min": 0.3,
+      "max": 0.4999,
+      "label": "Razoável"
+    },
+    {
+      "min": 0.5,
+      "max": 0.6499,
+      "label": "Normal"
+    },
+    {
+      "min": 0.65,
+      "max": 0.8,
+      "label": "Alta"
+    },
+    {
+      "min": 0.8001,
+      "max": 999.0,
+      "label": "Muito alta"
+    }
+  ],
+  "areas": [
+    {
+      "id": "area_1",
+      "order": 1,
+      "name": "Sorte de principiante",
+      "unlockedByDefault": true
+    },
+    {
+      "id": "area_2",
+      "order": 2,
+      "name": "Área 2 (em breve)",
+      "unlockedByDefault": false
+    }
+  ],
+  "tiers": [
+    {
+      "id": "one_leaf_clover",
+      "areaId": "area_1",
+      "order": 1,
+      "name": "Trevo de uma folha",
+      "description": "Aumenta 10% da sua sorte atual.",
+      "cost": 20,
+      "relativeLuckBonus": 0.1,
+      "baseRewardBonus": 0,
+      "unlocksCrit": false,
+      "critChance": 0.0,
+      "unlocksAutoClicker": false,
+      "autoClickIntervalSeconds": 0,
+      "unlocksNextArea": false
+    },
+    {
+      "id": "lucky_click",
+      "areaId": "area_1",
+      "order": 1,
+      "name": "Clique da sorte",
+      "description": "Aumenta 15% da sua sorte atual.",
+      "cost": 60,
+      "relativeLuckBonus": 0.15,
+      "baseRewardBonus": 0,
+      "unlocksCrit": false,
+      "critChance": 0.0,
+      "unlocksAutoClicker": false,
+      "autoClickIntervalSeconds": 0,
+      "unlocksNextArea": false
+    },
+    {
+      "id": "golden_finger",
+      "areaId": "area_1",
+      "order": 1,
+      "name": "Dedo de ouro",
+      "description": "Aumenta 15% da sorte atual e desbloqueia crítico: 20% de chance de dobrar o próximo clique.",
+      "cost": 100,
+      "relativeLuckBonus": 0.15,
+      "baseRewardBonus": 0,
+      "unlocksCrit": true,
+      "critChance": 0.2,
+      "unlocksAutoClicker": false,
+      "autoClickIntervalSeconds": 0,
+      "unlocksNextArea": false
+    },
+    {
+      "id": "ghost_hand",
+      "areaId": "area_1",
+      "order": 1,
+      "name": "Mão fantasma",
+      "description": "Clica automaticamente a cada 2 segundos, podendo sofrer efeito do crítico.",
+      "cost": 130,
+      "relativeLuckBonus": 0.0,
+      "baseRewardBonus": 0,
+      "unlocksCrit": false,
+      "critChance": 0.0,
+      "unlocksAutoClicker": true,
+      "autoClickIntervalSeconds": 2,
+      "unlocksNextArea": false
+    },
+    {
+      "id": "step_ahead",
+      "areaId": "area_1",
+      "order": 1,
+      "name": "Um passo a frente",
+      "description": "Aumenta 25% da sorte atual e desbloqueia a próxima área.",
+      "cost": 280,
+      "relativeLuckBonus": 0.25,
+      "baseRewardBonus": 0,
+      "unlocksCrit": false,
+      "critChance": 0.0,
+      "unlocksAutoClicker": false,
+      "autoClickIntervalSeconds": 0,
+      "unlocksNextArea": true
+    }
+  ]
+}
