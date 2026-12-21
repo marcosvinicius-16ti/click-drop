@@ -27,7 +27,7 @@ public class GameEngine {
     private final Map<Integer, Double> areaHitChanceCaps = new HashMap<>();
 
     private final AchievementCatalog achievementCatalog = new AchievementCatalog();
-    private final List<AchievementDefinition> recentUnlocks = new ArrayList<>();
+    private final List<AchievementDefinition> recentClaimable = new ArrayList<>();
 
     public GameEngine() {
         this(new GameState(), new Random());
@@ -331,22 +331,50 @@ public class GameEngine {
         ensureAreaAchievementsUpTo(state.getUnlockedAreaOrder());
         for (AchievementCatalog.Entry entry : achievementCatalog.getEntries()) {
             AchievementDefinition def = entry.getDefinition();
-            if (!state.hasAchievement(def.getId()) && entry.getCondition().isMet(state)) {
-                if (state.unlockAchievement(def.getId())) {
-                    recentUnlocks.add(def);
+            String id = def.getId();
+            if (!state.isAchievementClaimed(id)
+                    && !state.isAchievementClaimable(id)
+                    && entry.getCondition().isMet(state)) {
+                if (state.markAchievementClaimable(id)) {
+                    recentClaimable.add(def);
                 }
             }
         }
     }
 
-    public List<AchievementDefinition> consumeRecentUnlocks() {
-        if (recentUnlocks.isEmpty()) {
+    public boolean claimAchievement(String achievementId) {
+        if (achievementId == null) {
+            return false;
+        }
+        boolean claimed = state.claimAchievement(achievementId);
+        if (claimed) {
+            evaluateAchievements();
+        }
+        return claimed;
+    }
+
+    public boolean isAchievementClaimable(String achievementId) {
+        return state.isAchievementClaimable(achievementId);
+    }
+
+    public boolean isAchievementClaimed(String achievementId) {
+        return state.isAchievementClaimed(achievementId);
+    }
+
+    public int getClaimableAchievementsCount() {
+        return state.getClaimableAchievements().size();
+    }
+
+    public List<AchievementDefinition> consumeRecentClaimable() {
+        if (recentClaimable.isEmpty()) {
             return Collections.emptyList();
         }
-        List<AchievementDefinition> copy = new ArrayList<>(recentUnlocks);
-        recentUnlocks.clear();
+        List<AchievementDefinition> copy = new ArrayList<>(recentClaimable);
+        recentClaimable.clear();
         return copy;
     }
+
+    
 
     public List<AchievementDefinition> getAchievements() {
         return achievementCatalog.getDefinitions();
@@ -359,7 +387,7 @@ public class GameEngine {
     public double getAchievementHitChanceBonus() {
         double total = 0.0;
         for (AchievementDefinition a : achievementCatalog.getDefinitions()) {
-            if (state.hasAchievement(a.getId())) {
+            if (state.isAchievementClaimed(a.getId())) {
                 total += a.getHitChanceBonus();
             }
         }
@@ -369,7 +397,7 @@ public class GameEngine {
     public long getAchievementBaseRewardBonus() {
         long total = 0L;
         for (AchievementDefinition a : achievementCatalog.getDefinitions()) {
-            if (state.hasAchievement(a.getId())) {
+            if (state.isAchievementClaimed(a.getId())) {
                 total += a.getBaseRewardBonus();
             }
         }

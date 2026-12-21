@@ -27,7 +27,8 @@ public class GameState {
     private int coinPowerLevel = 0;
 
     private final Set<String> purchasedTiers = new HashSet<>();
-    private final Set<String> unlockedAchievements = new LinkedHashSet<>();
+    private final Set<String> claimableAchievements = new LinkedHashSet<>();
+    private final Set<String> claimedAchievements = new LinkedHashSet<>();
 
     public void recordHit(long coinsGained, boolean isCritical, boolean isAutoClick) {
         totalClicks++;
@@ -80,12 +81,32 @@ public class GameState {
         return purchasedTiers.contains(tierId);
     }
 
-    public boolean unlockAchievement(String achievementId) {
-        return unlockedAchievements.add(achievementId);
+    public boolean markAchievementClaimable(String achievementId) {
+        if (claimedAchievements.contains(achievementId)) {
+            return false;
+        }
+        return claimableAchievements.add(achievementId);
+    }
+
+    public boolean isAchievementClaimable(String achievementId) {
+        return claimableAchievements.contains(achievementId) && !claimedAchievements.contains(achievementId);
+    }
+
+    public boolean claimAchievement(String achievementId) {
+        if (!claimableAchievements.contains(achievementId) || claimedAchievements.contains(achievementId)) {
+            return false;
+        }
+        claimableAchievements.remove(achievementId);
+        claimedAchievements.add(achievementId);
+        return true;
+    }
+
+    public boolean isAchievementClaimed(String achievementId) {
+        return claimedAchievements.contains(achievementId);
     }
 
     public boolean hasAchievement(String achievementId) {
-        return unlockedAchievements.contains(achievementId);
+        return isAchievementClaimed(achievementId);
     }
 
     public int getCoinPowerLevel() { return coinPowerLevel; }
@@ -114,7 +135,15 @@ public class GameState {
         return Collections.unmodifiableSet(purchasedTiers);
     }
 
+    public Set<String> getClaimableAchievements() {
+        return Collections.unmodifiableSet(claimableAchievements);
+    }
+
+    public Set<String> getClaimedAchievements() {
+        return Collections.unmodifiableSet(claimedAchievements);
+    }
+
     public Set<String> getUnlockedAchievements() {
-        return Collections.unmodifiableSet(unlockedAchievements);
+        return getClaimedAchievements();
     }
 }
