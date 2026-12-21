@@ -398,12 +398,21 @@ public class SwingGame {
         shopButtonByTierId.put(tier.getId(), buyBtn);
         return buyBtn;
     }
-            private void syncCoinPowerCardPlacement(int unlockedArea) {
+        private void syncCoinPowerCardPlacement(int unlockedArea) {
         if (coinPowerCard == null) {
             return;
         }
-        int targetArea = unlockedArea >= 2 ? 2 : 1;
+        int targetArea = Math.max(1, unlockedArea);
         JPanel targetGrid = areaGridsByOrder.get(targetArea);
+        if (targetGrid == null) {
+            // Fallback para a ultima grelha disponivel (caso ainda nao exista Area N)
+            for (Map.Entry<Integer, JPanel> e : areaGridsByOrder.entrySet()) {
+                if (e.getKey() <= unlockedArea) {
+                    targetGrid = e.getValue();
+                    targetArea = e.getKey();
+                }
+            }
+        }
         if (targetGrid == null) {
             return;
         }
@@ -714,6 +723,7 @@ public class SwingGame {
             tile.setFocusPainted(false);
 
             if (claimed) {
+
                 tile.setBackground(new Color(44, 64, 48));
                 tile.setForeground(new Color(175, 245, 190));
                 tile.setBorder(BorderFactory.createLineBorder(new Color(85, 195, 115), 2));
@@ -757,9 +767,9 @@ public class SwingGame {
         updateCoinsLabel();
         luckLabel.setText("Sorte: " + engine.getLuckLabel());
 
-        int unlockedArea = s.getUnlockedAreaOrder();
         int lvl = engine.getCoinPowerLevel();
-        int areaCapLvl = (unlockedArea <= 1) ? 3 : engine.getMaxCoinPowerLevel();
+        int unlockedArea = s.getUnlockedAreaOrder();
+        int areaCapLvl = engine.getMaxCoinPowerLevelForUnlockedArea();
         int globalMaxLvl = engine.getMaxCoinPowerLevel();
         long currentBase = engine.getCurrentBaseReward();
 
@@ -770,7 +780,7 @@ public class SwingGame {
                 coinPowerCardDescLabel.setText("<html><body style='width:185px'>Ganho base por acerto: " + currentBase + " moedas (limite maximo).</body></html>");
             }
             styleActionButton(coinPowerButton, "Maximo", false, true, false);
-        } else if (lvl >= areaCapLvl) {
+        } else if (engine.isCoinPowerMaxedForArea()) {
             coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + areaCapLvl + " - Area)");
             coinPowerDescLabel.setText("Desbloqueie a Area " + (unlockedArea + 1));
             if (coinPowerCardDescLabel != null) {
@@ -788,6 +798,21 @@ public class SwingGame {
             boolean canAfford = nextCost >= 0 && s.getCoins() >= nextCost;
             styleActionButton(coinPowerButton, "Comprar (" + nextCost + ")", canAfford, false, false);
         }
+
+        List<TierDefinition> catalog = engine.getCatalog();
+        for (TierDefinition tier : catalog) {
+            JButton btn = shopButtonByTierId.get(tier.getId());
+            if (btn == null) continue;
+            if (s.hasTier(tier.getId())) {
+                styleActionButton(btn, "Comprado", false, true, false);
+            } else if (tier.getAreaOrder() > s.getUnlockedAreaOrder()) {
+                styleActionButton(btn, "Bloqueado", false, false, true);
+            } else {
+                boolean canAfford = s.getCoins() >= tier.getCost();
+                styleActionButton(btn, "Comprar (" + tier.getCost() + ")", canAfford, false, false);
+            }
+        }
+
         syncCoinPowerCardPlacement(unlockedArea);
         if (togglePreviousAreasButton != null) {
             boolean hasPrevious = unlockedArea > 1;
@@ -852,7 +877,7 @@ public class SwingGame {
                 s.getUnlockedAreaOrder(),
                 engine.getLuckLabel(),
                 lvl,
-                areaCapLvl,
+                globalMaxLvl,
                 currentBase,
                 s.getClaimedAchievements().size(),
                 engine.getAchievements().size(),
@@ -872,7 +897,7 @@ public class SwingGame {
                 s.getLongestHitStreak(),
                 s.getLongestMissStreak(),
                 s.getPurchasedTiers().size(),
-                engine.getCatalog().size()
+                catalog.size()
         ));
     }
 
