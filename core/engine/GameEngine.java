@@ -24,7 +24,9 @@ public class GameEngine {
     private final Random random;
     private final List<TierDefinition> catalog;
     private final Map<Integer, String> areaNames = new HashMap<>();
-    private final List<AchievementDefinition> achievements = new ArrayList<>();
+    private final Map<Integer, Double> areaHitChanceCaps = new HashMap<>();
+
+    private final AchievementCatalog achievementCatalog = new AchievementCatalog();
     private final List<AchievementDefinition> recentUnlocks = new ArrayList<>();
 
     public GameEngine() {
@@ -35,6 +37,7 @@ public class GameEngine {
         this.state = state;
         this.random = random;
         areaNames.put(1, "Sorte de principiante");
+        areaHitChanceCaps.put(1, 0.45);
         this.catalog = buildInitialCatalog();
         buildInitialAchievements();
         evaluateAchievements();
@@ -71,54 +74,216 @@ public class GameEngine {
     }
 
     private void buildInitialAchievements() {
-        achievements.add(new AchievementDefinition(
-                "streak_hit_5", AchievementDefinition.Type.FIXED, 1, "5x",
-                "Mao quente",
-                "Acerte 5 cliques seguidos.",
-                0.05, 0));
-        achievements.add(new AchievementDefinition(
-                "streak_miss_10", AchievementDefinition.Type.FIXED, 1, "10!",
-                "Paciencia de ferro",
-                "Erre 10 cliques seguidos sem desistir.",
-                0.02, 0));
-        achievements.add(new AchievementDefinition(
-                "first_crit", AchievementDefinition.Type.FIXED, 1, "2x",
-                "Toque dourado",
-                "Arme o seu primeiro critico com o Dedo de ouro.",
-                0.02, 0));
-        achievements.add(new AchievementDefinition(
-                "buy_ghost_hand", AchievementDefinition.Type.FIXED, 1, "MF",
-                "Parceria sobrenatural",
-                "Desbloqueie a Mao fantasma.",
-                0.02, 0));
-        achievements.add(new AchievementDefinition(
-                "coin_power_max_area1", AchievementDefinition.Type.FIXED, 1, "P3",
-                "Braco forte",
-                "Leve o Peso do clique ao nivel 3.",
-                0.00, 1));
-        ensureAreaAchievementExists(state.getUnlockedAreaOrder());
+        // Cliques totais (100 - 500 - 1000)
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "clicks_100", AchievementDefinition.Type.FIXED, 1, "100",
+                        "Primeiro centena",
+                        "Alcance 100 cliques totais.",
+                        0.01, 0),
+                s -> s.getTotalClicks() >= 100);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "clicks_500", AchievementDefinition.Type.FIXED, 1, "500",
+                        "Engrenagem girando",
+                        "Alcance 500 cliques totais.",
+                        0.02, 0),
+                s -> s.getTotalClicks() >= 500);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "clicks_1000", AchievementDefinition.Type.FIXED, 1, "1K",
+                        "Milhar de cliques",
+                        "Alcance 1.000 cliques totais.",
+                        0.00, 1),
+                s -> s.getTotalClicks() >= 1000);
+
+        // Moedas acumuladas
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "coins_life_50", AchievementDefinition.Type.FIXED, 1, "50$",
+                        "Bolso aquecido",
+                        "Acumule 50 moedas no total.",
+                        0.01, 0),
+                s -> s.getLifetimeCoinsEarned() >= 50);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "coins_life_250", AchievementDefinition.Type.FIXED, 1, "250",
+                        "Cofre cheio",
+                        "Acumule 250 moedas no total.",
+                        0.02, 0),
+                s -> s.getLifetimeCoinsEarned() >= 250);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "coins_life_600", AchievementDefinition.Type.FIXED, 1, "600",
+                        "Fortuna da area",
+                        "Acumule 600 moedas no total.",
+                        0.00, 1),
+                s -> s.getLifetimeCoinsEarned() >= 600);
+
+        // Sequencias de acertos e falhas
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "streak_hit_3", AchievementDefinition.Type.FIXED, 1, "3x",
+                        "Aquecendo o motor",
+                        "Acerte 3 cliques seguidos.",
+                        0.01, 0),
+                s -> s.getLongestHitStreak() >= 3);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "streak_hit_5", AchievementDefinition.Type.FIXED, 1, "5x",
+                        "Mao quente",
+                        "Acerte 5 cliques seguidos.",
+                        0.05, 0),
+                s -> s.getLongestHitStreak() >= 5);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "streak_hit_8", AchievementDefinition.Type.FIXED, 1, "8x",
+                        "Imparavel",
+                        "Acerte 8 cliques seguidos.",
+                        0.03, 0),
+                s -> s.getLongestHitStreak() >= 8);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "streak_miss_5", AchievementDefinition.Type.FIXED, 1, "5!",
+                        "Dia nublado",
+                        "Erre 5 cliques seguidos.",
+                        0.01, 0),
+                s -> s.getLongestMissStreak() >= 5);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "streak_miss_10", AchievementDefinition.Type.FIXED, 1, "10!",
+                        "Paciencia de ferro",
+                        "Erre 10 cliques seguidos sem desistir.",
+                        0.02, 0),
+                s -> s.getLongestMissStreak() >= 10);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "streak_miss_20", AchievementDefinition.Type.FIXED, 1, "20!",
+                        "Cego de sorte",
+                        "Erre 20 cliques seguidos.",
+                        0.03, 0),
+                s -> s.getLongestMissStreak() >= 20);
+
+        // Criticos e Mao fantasma
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "first_crit", AchievementDefinition.Type.FIXED, 1, "2x",
+                        "Toque dourado",
+                        "Arme o seu primeiro critico com o Dedo de ouro.",
+                        0.02, 0),
+                s -> s.getTotalCrits() >= 1);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "crits_5", AchievementDefinition.Type.FIXED, 1, "5C",
+                        "Colecionador de 2x",
+                        "Arme 5 criticos no total.",
+                        0.02, 0),
+                s -> s.getTotalCrits() >= 5);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "buy_ghost_hand", AchievementDefinition.Type.FIXED, 1, "MF",
+                        "Parceria sobrenatural",
+                        "Desbloqueie a Mao fantasma.",
+                        0.02, 0),
+                s -> s.hasTier("ghost_hand"));
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "auto_25", AchievementDefinition.Type.FIXED, 1, "25A",
+                        "Sombra ativa",
+                        "Some 25 cliques da Mao fantasma.",
+                        0.02, 0),
+                s -> s.getTotalAutoClicks() >= 25);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "auto_100", AchievementDefinition.Type.FIXED, 1, "100A",
+                        "Legiao fantasma",
+                        "Some 100 cliques da Mao fantasma.",
+                        0.00, 1),
+                s -> s.getTotalAutoClicks() >= 100);
+
+        // Loja e Peso do clique
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "first_tier", AchievementDefinition.Type.FIXED, 1, "T1",
+                        "Primeira aposta",
+                        "Compre 1 tier na loja.",
+                        0.01, 0),
+                s -> !s.getPurchasedTiers().isEmpty());
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "area1_full_tiers", AchievementDefinition.Type.FIXED, 1, "ALL1",
+                        "Mestre da area 1",
+                        "Compre todos os tiers da Area 1.",
+                        0.03, 0),
+                s -> {
+                    for (TierDefinition tier : catalog) {
+                        if (tier.getAreaOrder() == 1 && !s.hasTier(tier.getId())) {
+                            return false;
+                        }
+                    }
+                    return true;
+                });
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "coin_power_1", AchievementDefinition.Type.FIXED, 1, "P1",
+                        "Mao pesada",
+                        "Suba o Peso do clique para o nivel 1.",
+                        0.01, 0),
+                s -> s.getCoinPowerLevel() >= 1);
+
+        achievementCatalog.register(
+                new AchievementDefinition(
+                        "coin_power_max_area1", AchievementDefinition.Type.FIXED, 1, "P3",
+                        "Braco forte",
+                        "Leve o Peso do clique ao nivel 3.",
+                        0.00, 1),
+                s -> s.getCoinPowerLevel() >= MAX_COIN_POWER_LEVEL);
+
+        ensureAreaAchievementsUpTo(state.getUnlockedAreaOrder());
     }
 
-    private void ensureAreaAchievementExists(int areaOrder) {
-        if (areaOrder <= 1) {
+    public void registerAreaName(int areaOrder, String name) {
+        if (areaOrder < 1 || name == null || name.isBlank()) {
             return;
         }
-        String id = "area_reached_" + areaOrder;
-        for (AchievementDefinition a : achievements) {
-            if (a.getId().equals(id)) {
-                return;
+        areaNames.put(areaOrder, name.trim());
+    }
+
+    private void ensureAreaAchievementsUpTo(int maxAreaOrder) {
+        for (int area = 2; area <= maxAreaOrder; area++) {
+            String id = "area_reached_" + area;
+            if (achievementCatalog.containsId(id)) {
+                continue;
             }
+            final int targetArea = area;
+            String areaName = getAreaName(targetArea);
+            achievementCatalog.register(
+                    new AchievementDefinition(
+                            id,
+                            AchievementDefinition.Type.AREA_REACHED,
+                            targetArea,
+                            "A" + targetArea,
+                            "Chegou na area " + areaName,
+                            "Alcance a " + areaName + ".",
+                            0.03,
+                            0),
+                    s -> s.getUnlockedAreaOrder() >= targetArea);
         }
-        String areaName = getAreaName(areaOrder);
-        achievements.add(new AchievementDefinition(
-                id,
-                AchievementDefinition.Type.AREA_REACHED,
-                areaOrder,
-                "A" + areaOrder,
-                "Chegou na area " + areaName,
-                "Alcance a " + areaName + ".",
-                0.03,
-                0));
     }
 
     public ClickResult click() {
@@ -163,33 +328,12 @@ public class GameEngine {
     }
 
     private void evaluateAchievements() {
-        if (state.getLongestHitStreak() >= 5) {
-            unlockIfNeeded("streak_hit_5");
-        }
-        if (state.getLongestMissStreak() >= 10) {
-            unlockIfNeeded("streak_miss_10");
-        }
-        if (state.getTotalCrits() >= 1) {
-            unlockIfNeeded("first_crit");
-        }
-        if (state.hasTier("ghost_hand")) {
-            unlockIfNeeded("buy_ghost_hand");
-        }
-        if (state.getCoinPowerLevel() >= MAX_COIN_POWER_LEVEL) {
-            unlockIfNeeded("coin_power_max_area1");
-        }
-        for (int area = 2; area <= state.getUnlockedAreaOrder(); area++) {
-            ensureAreaAchievementExists(area);
-            unlockIfNeeded("area_reached_" + area);
-        }
-    }
-
-    private void unlockIfNeeded(String achievementId) {
-        if (state.unlockAchievement(achievementId)) {
-            for (AchievementDefinition a : achievements) {
-                if (a.getId().equals(achievementId)) {
-                    recentUnlocks.add(a);
-                    break;
+        ensureAreaAchievementsUpTo(state.getUnlockedAreaOrder());
+        for (AchievementCatalog.Entry entry : achievementCatalog.getEntries()) {
+            AchievementDefinition def = entry.getDefinition();
+            if (!state.hasAchievement(def.getId()) && entry.getCondition().isMet(state)) {
+                if (state.unlockAchievement(def.getId())) {
+                    recentUnlocks.add(def);
                 }
             }
         }
@@ -205,7 +349,7 @@ public class GameEngine {
     }
 
     public List<AchievementDefinition> getAchievements() {
-        return Collections.unmodifiableList(achievements);
+        return achievementCatalog.getDefinitions();
     }
 
     public boolean isAchievementUnlocked(String achievementId) {
@@ -214,7 +358,7 @@ public class GameEngine {
 
     public double getAchievementHitChanceBonus() {
         double total = 0.0;
-        for (AchievementDefinition a : achievements) {
+        for (AchievementDefinition a : achievementCatalog.getDefinitions()) {
             if (state.hasAchievement(a.getId())) {
                 total += a.getHitChanceBonus();
             }
@@ -224,7 +368,7 @@ public class GameEngine {
 
     public long getAchievementBaseRewardBonus() {
         long total = 0L;
-        for (AchievementDefinition a : achievements) {
+        for (AchievementDefinition a : achievementCatalog.getDefinitions()) {
             if (state.hasAchievement(a.getId())) {
                 total += a.getBaseRewardBonus();
             }
@@ -293,11 +437,15 @@ public class GameEngine {
 
         if (tier.isUnlocksNextArea()) {
             state.unlockNextArea();
-            ensureAreaAchievementExists(state.getUnlockedAreaOrder());
+            ensureAreaAchievementsUpTo(state.getUnlockedAreaOrder());
         }
         evaluateAchievements();
         return true;
     }
+    private double getAreaHitChanceCap() {
+        return Math.min(MAX_HIT_CHANCE, areaHitChanceCaps.getOrDefault(state.getUnlockedAreaOrder(), MAX_HIT_CHANCE));
+    }
+
 
     public double getCurrentHitChance() {
         double chance = INITIAL_HIT_CHANCE;
@@ -309,7 +457,7 @@ public class GameEngine {
             }
         }
         chance += getAchievementHitChanceBonus();
-        return Math.min(MAX_HIT_CHANCE, chance);
+        return Math.min(getAreaHitChanceCap(), chance);
     }
 
     public String getLuckLabel() {
@@ -348,19 +496,15 @@ public class GameEngine {
     public String getCurrentAreaName() {
         return getAreaName(state.getUnlockedAreaOrder());
     }
+
     public double getEstimatedDps() {
-        if (!hasAutoClicker()) {
-            return 0.0;
-        }
+        if (!hasAutoClicker()) return 0.0;
         int interval = getAutoClickIntervalSeconds();
-        if (interval <= 0) {
-            return 0.0;
-        }
+        if (interval <= 0) return 0.0;
         double autoChance = Math.min(MAX_HIT_CHANCE, getAutoClickHitChance());
         double expectedReward = getCurrentBaseReward() * (1.0 + getActiveCritChance());
         return (autoChance * expectedReward) / interval;
     }
-
 
     public List<TierDefinition> getCatalog() { return catalog; }
     public GameState getState() { return state; }

@@ -205,9 +205,12 @@ public class SwingGame {
         achievementsCountLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
         panel.add(achievementsCountLabel, BorderLayout.NORTH);
 
-        achievementsGridPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 10));
+        achievementsGridPanel = new JPanel(new GridLayout(0, 8, 10, 10));
         achievementsGridPanel.setBackground(new Color(28, 28, 32));
-        JScrollPane gridScroll = new JScrollPane(achievementsGridPanel);
+        JPanel gridWrapper = new JPanel(new BorderLayout());
+        gridWrapper.setBackground(new Color(28, 28, 32));
+        gridWrapper.add(achievementsGridPanel, BorderLayout.NORTH);
+        JScrollPane gridScroll = new JScrollPane(gridWrapper);
         gridScroll.setBorder(BorderFactory.createTitledBorder("Mural de conquistas (clique em um icone)"));
         panel.add(gridScroll, BorderLayout.CENTER);
 
@@ -387,6 +390,7 @@ public class SwingGame {
 
             JButton tile = new JButton(unlocked ? a.getBadge() : "???");
             tile.setPreferredSize(new Dimension(64, 64));
+            tile.setMinimumSize(new Dimension(56, 56));
             tile.setFont(new Font("SansSerif", Font.BOLD, 16));
             tile.setFocusPainted(false);
 
