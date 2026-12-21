@@ -7,6 +7,7 @@ import core.model.GameState;
 import core.model.TierDefinition;
 
 import javax.swing.BorderFactory;
+import javax.swing.border.TitledBorder;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.Icon;
@@ -19,6 +20,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingConstants;
 import javax.swing.Timer;
+import javax.swing.UIManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -33,6 +35,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 public class SwingGame {
     private static final long MANUAL_DPS_WINDOW_MS = 5000L;
@@ -45,6 +49,7 @@ public class SwingGame {
 
     private JLabel areaLabel;
     private JLabel coinsLabel;
+    private JLabel shopCoinsLabel;
     private JLabel luckLabel;
     private JLabel statusBannerLabel;
     private JButton clickButton;
@@ -53,6 +58,7 @@ public class SwingGame {
 
     private JLabel coinPowerTitleLabel;
     private JLabel coinPowerDescLabel;
+    private JLabel coinPowerCardDescLabel;
     private JButton coinPowerButton;
 
     private JLabel achievementsCountLabel;
@@ -64,6 +70,16 @@ public class SwingGame {
     private String selectedAchievementId;
 
     private final List<JButton> shopButtons = new ArrayList<>();
+    private final Map<Integer, JPanel> areaPanelsByOrder = new TreeMap<>();
+    private final Map<Integer, JPanel> areaContentPanelsByOrder = new TreeMap<>();
+    private final Map<Integer, JPanel> areaLockedPanelsByOrder = new TreeMap<>();
+    private final Map<Integer, JPanel> areaGridsByOrder = new TreeMap<>();
+    private JPanel coinPowerCard;
+    private JScrollPane shopScroll;
+    private int coinPowerCardAreaOrder = -1;
+    private boolean showPreviousAreas = false;
+    private JButton togglePreviousAreasButton;
+    private final Map<String, JButton> shopButtonByTierId = new java.util.HashMap<>();
     private final Deque<long[]> recentManualGains = new ArrayDeque<>();
     private Timer autoClickTimer;
     private Timer hudTimer;
@@ -87,6 +103,7 @@ public class SwingGame {
         tabs.addTab("Estatisticas", buildStatsTab());
 
         frame.setContentPane(tabs);
+        syncAutoClickTimerDelay();
         refreshAll();
         setupTimers();
 
@@ -144,68 +161,292 @@ public class SwingGame {
         return panel;
     }
 
-    private JPanel buildShopTab() {
+                private JPanel buildShopTab() {
         JPanel panel = new JPanel(new BorderLayout(10, 10));
+        panel.setBackground(new Color(18, 18, 22));
         panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
 
-        JPanel listPanel = new JPanel();
-        listPanel.setLayout(new BoxLayout(listPanel, BoxLayout.Y_AXIS));
+        JPanel shopTopBar = new JPanel(new BorderLayout(8, 0));
+        shopTopBar.setOpaque(false);
+        shopTopBar.setBorder(BorderFactory.createEmptyBorder(2, 4, 8, 4));
 
-        JPanel powerRow = new JPanel(new BorderLayout(10, 4));
-        powerRow.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createEtchedBorder(),
-                BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+        shopCoinsLabel = new JLabel("", SwingConstants.LEFT);
+        shopCoinsLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+        shopCoinsLabel.setForeground(new Color(245, 215, 115));
 
-        coinPowerTitleLabel = new JLabel("");
-        coinPowerTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        coinPowerDescLabel = new JLabel("");
-        coinPowerDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        togglePreviousAreasButton = new JButton("Mostrar lojas anteriores");
+        togglePreviousAreasButton.setFocusPainted(false);
+        togglePreviousAreasButton.setFont(new Font("SansSerif", Font.BOLD, 12));
+        togglePreviousAreasButton.setBackground(new Color(45, 45, 56));
+        togglePreviousAreasButton.setForeground(new Color(230, 230, 240));
+        togglePreviousAreasButton.setVisible(false);
+        togglePreviousAreasButton.addActionListener(e -> {
+            showPreviousAreas = !showPreviousAreas;
+            refreshAll();
+        });
 
-        JPanel powerInfo = new JPanel(new GridLayout(2, 1));
-        powerInfo.add(coinPowerTitleLabel);
-        powerInfo.add(coinPowerDescLabel);
+        shopTopBar.add(shopCoinsLabel, BorderLayout.WEST);
+        shopTopBar.add(togglePreviousAreasButton, BorderLayout.EAST);
+        panel.add(shopTopBar, BorderLayout.NORTH);
 
-        coinPowerButton = new JButton("Comprar");
-        coinPowerButton.setPreferredSize(new Dimension(150, 38));
-        coinPowerButton.addActionListener(e -> handleBuyCoinPower());
+        JPanel rootList = new JPanel();
+        rootList.setLayout(new BoxLayout(rootList, BoxLayout.Y_AXIS));
+        rootList.setBackground(new Color(18, 18, 22));
 
-        powerRow.add(powerInfo, BorderLayout.CENTER);
-        powerRow.add(coinPowerButton, BorderLayout.EAST);
-
-        listPanel.add(powerRow);
-        listPanel.add(Box.createVerticalStrut(10));
-
-        List<TierDefinition> catalog = engine.getCatalog();
-        for (TierDefinition tier : catalog) {
-            JPanel row = new JPanel(new BorderLayout(10, 4));
-            row.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createEtchedBorder(),
-                    BorderFactory.createEmptyBorder(10, 12, 10, 12)));
-
-            JLabel title = new JLabel(tier.getName() + " (" + tier.getCost() + " moedas)");
-            title.setFont(new Font("SansSerif", Font.BOLD, 14));
-
-            JLabel desc = new JLabel(tier.getDescription());
-            desc.setFont(new Font("SansSerif", Font.PLAIN, 12));
-
-            JPanel info = new JPanel(new GridLayout(2, 1));
-            info.add(title);
-            info.add(desc);
-
-            JButton buyBtn = new JButton("Comprar");
-            buyBtn.setPreferredSize(new Dimension(150, 38));
-            buyBtn.addActionListener(e -> handleBuyTier(tier));
-
-            shopButtons.add(buyBtn);
-            row.add(info, BorderLayout.CENTER);
-            row.add(buyBtn, BorderLayout.EAST);
-
-            listPanel.add(row);
-            listPanel.add(Box.createVerticalStrut(8));
+        Map<Integer, List<TierDefinition>> byArea = new TreeMap<>();
+        for (TierDefinition tier : engine.getCatalog()) {
+            byArea.computeIfAbsent(tier.getAreaOrder(), k -> new ArrayList<>()).add(tier);
         }
 
-        panel.add(new JScrollPane(listPanel), BorderLayout.CENTER);
+        shopButtons.clear();
+        shopButtonByTierId.clear();
+        areaPanelsByOrder.clear();
+        areaContentPanelsByOrder.clear();
+        areaLockedPanelsByOrder.clear();
+        areaGridsByOrder.clear();
+
+        for (Map.Entry<Integer, List<TierDefinition>> entry : byArea.entrySet()) {
+            int areaOrder = entry.getKey();
+            String areaTitle = "Area " + areaOrder + " - " + engine.getAreaName(areaOrder);
+
+            JPanel areaContainer = new JPanel(new BorderLayout(10, 10));
+            areaContainer.setBackground(new Color(24, 24, 29));
+            areaContainer.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createTitledBorder(
+                            BorderFactory.createLineBorder(new Color(110, 110, 128), 2),
+                            areaTitle,
+                            TitledBorder.LEFT,
+                            TitledBorder.TOP,
+                            new Font("SansSerif", Font.BOLD, 13),
+                            new Color(245, 215, 115)),
+                    BorderFactory.createEmptyBorder(10, 10, 12, 10)));
+
+            TierDefinition unlockTier = null;
+            List<TierDefinition> normalTiers = new ArrayList<>();
+            for (TierDefinition tier : entry.getValue()) {
+                if (tier.isUnlocksNextArea() && unlockTier == null) {
+                    unlockTier = tier;
+                } else {
+                    normalTiers.add(tier);
+                }
+            }
+
+            JPanel areaContent = new JPanel();
+            areaContent.setLayout(new BoxLayout(areaContent, BoxLayout.Y_AXIS));
+            areaContent.setOpaque(false);
+
+            // Destaque principal da area: apenas o desbloqueador da proxima area
+            if (unlockTier != null) {
+                JPanel heroBox = new JPanel(new BorderLayout(12, 6));
+                heroBox.setBackground(new Color(38, 33, 20));
+                heroBox.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(225, 180, 55), 2),
+                        BorderFactory.createEmptyBorder(10, 12, 10, 12)));
+                heroBox.setToolTipText(unlockTier.getDescription());
+
+                JLabel heroTag = new JLabel("OBJETIVO DA AREA - " + unlockTier.getName() + " (" + unlockTier.getCost() + " moedas)");
+                heroTag.setFont(new Font("SansSerif", Font.BOLD, 14));
+                heroTag.setForeground(new Color(255, 224, 115));
+
+                JLabel heroDesc = new JLabel("<html><body style='width:460px'>" + escapeHtml(unlockTier.getDescription()) + "</body></html>");
+                heroDesc.setFont(new Font("SansSerif", Font.PLAIN, 12));
+                heroDesc.setForeground(new Color(215, 215, 225));
+
+                JPanel heroInfo = new JPanel(new BorderLayout(0, 4));
+                heroInfo.setOpaque(false);
+                heroInfo.add(heroTag, BorderLayout.NORTH);
+                heroInfo.add(heroDesc, BorderLayout.CENTER);
+
+                JButton heroBtn = createShopButton(unlockTier);
+                heroBtn.setPreferredSize(new Dimension(175, 42));
+
+                heroBox.add(heroInfo, BorderLayout.CENTER);
+                heroBox.add(heroBtn, BorderLayout.EAST);
+                areaContent.add(heroBox);
+                areaContent.add(Box.createVerticalStrut(10));
+            }
+
+            JPanel grid = new JPanel(new GridLayout(0, 3, 10, 10));
+            grid.setOpaque(false);
+
+            // Peso do clique no mesmo formato de cartao dos outros itens (Area 1)
+            if (areaOrder == 1) {
+                JPanel powerCard = new JPanel(new BorderLayout(6, 6));
+                this.coinPowerCard = powerCard;
+                this.coinPowerCardAreaOrder = 1;
+                powerCard.setPreferredSize(new Dimension(220, 165));
+                powerCard.setBackground(new Color(38, 38, 46));
+                powerCard.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(95, 95, 112), 1),
+                        BorderFactory.createEmptyBorder(9, 9, 9, 9)));
+
+                coinPowerTitleLabel = new JLabel("Peso do Clique");
+                coinPowerTitleLabel.setForeground(Color.WHITE);
+                coinPowerTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+
+                coinPowerDescLabel = new JLabel("0 moedas");
+                coinPowerDescLabel.setForeground(new Color(240, 200, 85));
+                coinPowerDescLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+
+                coinPowerCardDescLabel = new JLabel("");
+                coinPowerCardDescLabel.setForeground(new Color(195, 195, 208));
+                coinPowerCardDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
+                coinPowerCardDescLabel.setVerticalAlignment(SwingConstants.TOP);
+
+                coinPowerButton = new JButton("Comprar");
+                coinPowerButton.setFocusPainted(false);
+                coinPowerButton.setFont(new Font("SansSerif", Font.BOLD, 12));
+                coinPowerButton.addActionListener(e -> handleBuyCoinPower());
+
+                JPanel topCard = new JPanel(new GridLayout(2, 1, 2, 2));
+                topCard.setOpaque(false);
+                topCard.add(coinPowerTitleLabel);
+                topCard.add(coinPowerDescLabel);
+
+                powerCard.add(topCard, BorderLayout.NORTH);
+                powerCard.add(coinPowerCardDescLabel, BorderLayout.CENTER);
+                powerCard.add(coinPowerButton, BorderLayout.SOUTH);
+                grid.add(powerCard);
+            }
+
+            for (TierDefinition tier : normalTiers) {
+                JPanel card = new JPanel(new BorderLayout(6, 6));
+                card.setPreferredSize(new Dimension(220, 165));
+                card.setBackground(new Color(38, 38, 46));
+                card.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(75, 75, 90), 1),
+                        BorderFactory.createEmptyBorder(9, 9, 9, 9)));
+                card.setToolTipText(tier.getDescription());
+
+                JLabel nameLbl = new JLabel(tier.getName());
+                nameLbl.setForeground(Color.WHITE);
+                nameLbl.setFont(new Font("SansSerif", Font.BOLD, 13));
+
+                JLabel costLbl = new JLabel(tier.getCost() + " moedas");
+                costLbl.setForeground(new Color(240, 200, 85));
+                costLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
+
+                JLabel descLbl = new JLabel("<html><body style='width:185px'>" + escapeHtml(tier.getDescription()) + "</body></html>");
+                descLbl.setForeground(new Color(195, 195, 208));
+                descLbl.setFont(new Font("SansSerif", Font.PLAIN, 11));
+                descLbl.setVerticalAlignment(SwingConstants.TOP);
+
+                JButton buyBtn = createShopButton(tier);
+
+                JPanel topCard = new JPanel(new GridLayout(2, 1, 2, 2));
+                topCard.setOpaque(false);
+                topCard.add(nameLbl);
+                topCard.add(costLbl);
+
+                card.add(topCard, BorderLayout.NORTH);
+                card.add(descLbl, BorderLayout.CENTER);
+                card.add(buyBtn, BorderLayout.SOUTH);
+                grid.add(card);
+            }
+
+            areaGridsByOrder.put(areaOrder, grid);
+            areaContent.add(grid);
+
+            String unlockerName = findAreaUnlockerName(areaOrder - 1);
+            JPanel lockedBox = new JPanel(new BorderLayout(8, 8));
+            lockedBox.setBackground(new Color(30, 30, 37));
+            lockedBox.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(new Color(85, 85, 102), 1),
+                    BorderFactory.createEmptyBorder(18, 16, 18, 16)));
+
+            JLabel lockedMsg = new JLabel(
+                    "Area " + areaOrder + " bloqueada, desbloqueie comprando \"" + unlockerName + "\".",
+                    SwingConstants.CENTER);
+            lockedMsg.setFont(new Font("SansSerif", Font.BOLD, 14));
+            lockedMsg.setForeground(new Color(195, 195, 210));
+            lockedBox.add(lockedMsg, BorderLayout.CENTER);
+
+            JPanel areaBody = new JPanel(new BorderLayout());
+            areaBody.setOpaque(false);
+            areaBody.add(areaContent, BorderLayout.CENTER);
+            areaBody.add(lockedBox, BorderLayout.SOUTH);
+
+            areaContainer.add(areaBody, BorderLayout.CENTER);
+            areaPanelsByOrder.put(areaOrder, areaContainer);
+            areaContentPanelsByOrder.put(areaOrder, areaContent);
+            areaLockedPanelsByOrder.put(areaOrder, lockedBox);
+            rootList.add(areaContainer);
+            rootList.add(Box.createVerticalStrut(14));
+        }
+
+        JScrollPane scroll = new JScrollPane(rootList);
+        this.shopScroll = scroll;
+        scroll.getViewport().setBackground(new Color(18, 18, 22));
+        scroll.setBorder(null);
+        panel.add(scroll, BorderLayout.CENTER);
         return panel;
+    }
+
+    private String escapeHtml(String text) {
+        if (text == null) return "";
+        return text.replace("&", "&amp;")
+                   .replace("<", "&lt;")
+                   .replace(">", "&gt;");
+    }
+
+    private JButton createShopButton(TierDefinition tier) {
+        JButton buyBtn = new JButton("Comprar");
+        buyBtn.setFocusPainted(false);
+        buyBtn.setFont(new Font("SansSerif", Font.BOLD, 12));
+        buyBtn.addActionListener(e -> handleBuyTier(tier));
+        shopButtons.add(buyBtn);
+        shopButtonByTierId.put(tier.getId(), buyBtn);
+        return buyBtn;
+    }
+            private void syncCoinPowerCardPlacement(int unlockedArea) {
+        if (coinPowerCard == null) {
+            return;
+        }
+        int targetArea = unlockedArea >= 2 ? 2 : 1;
+        JPanel targetGrid = areaGridsByOrder.get(targetArea);
+        if (targetGrid == null) {
+            return;
+        }
+        java.awt.Container oldParent = coinPowerCard.getParent();
+        if (oldParent != targetGrid || coinPowerCardAreaOrder != targetArea) {
+            if (oldParent != null) {
+                oldParent.remove(coinPowerCard);
+                oldParent.revalidate();
+                oldParent.repaint();
+            }
+            targetGrid.add(coinPowerCard, 0);
+            coinPowerCardAreaOrder = targetArea;
+            targetGrid.revalidate();
+            targetGrid.repaint();
+            if (shopScroll != null) {
+                shopScroll.revalidate();
+                shopScroll.repaint();
+            }
+        }
+    }
+
+    private void styleActionButton(JButton btn, String text, boolean enabled, boolean owned, boolean blocked) {
+        btn.setText(text);
+        btn.setEnabled(enabled);
+        UIManager.put("Button.disabledText", new Color(210, 210, 222));
+        if (owned) {
+            btn.setBackground(new Color(34, 72, 46));
+            btn.setForeground(new Color(185, 245, 200));
+            btn.setBorder(BorderFactory.createLineBorder(new Color(75, 165, 105), 1));
+        } else if (blocked) {
+            btn.setBackground(new Color(44, 44, 52));
+            btn.setForeground(new Color(165, 165, 180));
+            btn.setBorder(BorderFactory.createLineBorder(new Color(72, 72, 86), 1));
+        } else if (enabled) {
+            btn.setBackground(new Color(180, 138, 28));
+            btn.setForeground(new Color(20, 18, 12));
+            btn.setBorder(BorderFactory.createLineBorder(new Color(250, 215, 95), 1));
+        } else {
+            // Sem dinheiro suficiente: alto contraste para ler o preco
+            btn.setBackground(new Color(54, 54, 66));
+            btn.setForeground(new Color(228, 228, 238));
+            btn.setBorder(BorderFactory.createLineBorder(new Color(110, 110, 130), 1));
+        }
     }
 
     private JPanel buildAchievementsTab() {
@@ -288,10 +529,11 @@ public class SwingGame {
 
     private void updateCoinsLabel() {
         coinsLabel.setText(String.format("Moedas: %d | DPS: %.2f/s", engine.getState().getCoins(), getCombinedDps()));
+        if (shopCoinsLabel != null) { shopCoinsLabel.setText(String.format("Moedas disponiveis: %d | DPS: %.2f/s", engine.getState().getCoins(), getCombinedDps())); }
     }
 
     private void setupTimers() {
-        int intervalMs = Math.max(1, engine.getAutoClickIntervalSeconds()) * 1000;
+        int intervalMs = Math.max(1300, engine.getAutoClickIntervalMs());
         autoClickTimer = new Timer(intervalMs, e -> {
             if (!engine.hasAutoClicker()) {
                 return;
@@ -300,13 +542,24 @@ public class SwingGame {
             if (result != null) {
                 appendLog(formatClickResult(result));
                 logNewClaimableAchievements();
-                refreshAll();
+                syncAutoClickTimerDelay();
+        refreshAll();
             }
         });
         autoClickTimer.start();
 
         hudTimer = new Timer(250, e -> updateCoinsLabel());
         hudTimer.start();
+    }
+    private void syncAutoClickTimerDelay() {
+        if (autoClickTimer == null || !engine.hasAutoClicker()) {
+            return;
+        }
+        int targetMs = Math.max(1300, engine.getAutoClickIntervalMs());
+        if (autoClickTimer.getDelay() != targetMs) {
+            autoClickTimer.setDelay(targetMs);
+            autoClickTimer.restart();
+        }
     }
 
     private void handleManualClick() {
@@ -316,6 +569,7 @@ public class SwingGame {
         }
         appendLog(formatClickResult(result));
         logNewClaimableAchievements();
+        syncAutoClickTimerDelay();
         refreshAll();
     }
 
@@ -328,6 +582,7 @@ public class SwingGame {
         } else if (prevLevel < engine.getMaxCoinPowerLevel()) {
             appendLog("[LOJA] Moedas insuficientes para o nivel " + (prevLevel + 1));
         }
+        syncAutoClickTimerDelay();
         refreshAll();
     }
 
@@ -342,6 +597,7 @@ public class SwingGame {
         } else {
             appendLog("[LOJA] Nao foi possivel comprar: " + tier.getName());
         }
+        syncAutoClickTimerDelay();
         refreshAll();
     }
 
@@ -357,7 +613,8 @@ public class SwingGame {
                 }
             }
             logNewClaimableAchievements();
-            refreshAll();
+            syncAutoClickTimerDelay();
+        refreshAll();
         }
     }
 
@@ -500,37 +757,76 @@ public class SwingGame {
         updateCoinsLabel();
         luckLabel.setText("Sorte: " + engine.getLuckLabel());
 
+        int unlockedArea = s.getUnlockedAreaOrder();
         int lvl = engine.getCoinPowerLevel();
-        int maxLvl = engine.getMaxCoinPowerLevel();
+        int areaCapLvl = (unlockedArea <= 1) ? 3 : engine.getMaxCoinPowerLevel();
+        int globalMaxLvl = engine.getMaxCoinPowerLevel();
         long currentBase = engine.getCurrentBaseReward();
-        if (engine.isCoinPowerMaxed()) {
-            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + maxLvl + " - MAX)");
-            coinPowerDescLabel.setText("Ganho base por acerto: " + currentBase + " moedas (limite da Area 1).");
-            coinPowerButton.setText("Maximo");
-            coinPowerButton.setEnabled(false);
+
+        if (lvl >= globalMaxLvl) {
+            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + globalMaxLvl + " - MAX)");
+            coinPowerDescLabel.setText("Maximo atingido");
+            if (coinPowerCardDescLabel != null) {
+                coinPowerCardDescLabel.setText("<html><body style='width:185px'>Ganho base por acerto: " + currentBase + " moedas (limite maximo).</body></html>");
+            }
+            styleActionButton(coinPowerButton, "Maximo", false, true, false);
+        } else if (lvl >= areaCapLvl) {
+            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + areaCapLvl + " - Area)");
+            coinPowerDescLabel.setText("Desbloqueie a Area " + (unlockedArea + 1));
+            if (coinPowerCardDescLabel != null) {
+                coinPowerCardDescLabel.setText("<html><body style='width:185px'>Limite da Area " + unlockedArea + " atingido. Avance para liberar ate o Nv. " + globalMaxLvl + ".</body></html>");
+            }
+            styleActionButton(coinPowerButton, "Bloqueado", false, false, true);
         } else {
             long nextCost = engine.getNextCoinPowerCost();
             long nextReward = currentBase + 1;
-            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + maxLvl + " - " + nextCost + " moedas)");
-            coinPowerDescLabel.setText("Sobe o ganho base por acerto de " + currentBase + " para " + nextReward + " moedas.");
-            coinPowerButton.setText("Comprar (" + nextCost + ")");
-            coinPowerButton.setEnabled(s.getCoins() >= nextCost);
+            coinPowerTitleLabel.setText("Peso do Clique (Nv. " + lvl + "/" + areaCapLvl + ")");
+            coinPowerDescLabel.setText(nextCost + " moedas");
+            if (coinPowerCardDescLabel != null) {
+                coinPowerCardDescLabel.setText("<html><body style='width:185px'>Sobe o ganho base por acerto de " + currentBase + " para " + nextReward + " moedas.</body></html>");
+            }
+            boolean canAfford = nextCost >= 0 && s.getCoins() >= nextCost;
+            styleActionButton(coinPowerButton, "Comprar (" + nextCost + ")", canAfford, false, false);
+        }
+        syncCoinPowerCardPlacement(unlockedArea);
+        if (togglePreviousAreasButton != null) {
+            boolean hasPrevious = unlockedArea > 1;
+            togglePreviousAreasButton.setVisible(hasPrevious);
+            togglePreviousAreasButton.setText(showPreviousAreas ? "Ocultar lojas anteriores" : "Mostrar lojas anteriores");
         }
 
-        List<TierDefinition> catalog = engine.getCatalog();
-        for (int i = 0; i < catalog.size(); i++) {
-            TierDefinition tier = catalog.get(i);
-            JButton btn = shopButtons.get(i);
-            if (s.hasTier(tier.getId())) {
-                btn.setText("Comprado");
-                btn.setEnabled(false);
-            } else if (tier.getAreaOrder() > s.getUnlockedAreaOrder()) {
-                btn.setText("Bloqueado");
-                btn.setEnabled(false);
-            } else {
-                btn.setText("Comprar (" + tier.getCost() + ")");
-                btn.setEnabled(s.getCoins() >= tier.getCost());
+        for (Map.Entry<Integer, JPanel> entry : areaPanelsByOrder.entrySet()) {
+            int order = entry.getKey();
+            JPanel areaBox = entry.getValue();
+            JPanel contentPanel = areaContentPanelsByOrder.get(order);
+            JPanel lockedPanel = areaLockedPanelsByOrder.get(order);
+
+            boolean isPastArea = order < unlockedArea;
+            boolean isLockedArea = order > unlockedArea;
+
+            boolean showBox = !isPastArea || showPreviousAreas;
+            areaBox.setVisible(showBox);
+
+            if (contentPanel != null) {
+                contentPanel.setVisible(!isLockedArea);
             }
+            if (lockedPanel != null) {
+                lockedPanel.setVisible(isLockedArea);
+            }
+
+            Color borderColor = isLockedArea ? new Color(65, 65, 78) : new Color(215, 175, 65);
+            Color titleColor = isLockedArea ? new Color(130, 130, 145) : new Color(250, 220, 120);
+            String suffix = isLockedArea ? " (Bloqueada)" : (isPastArea ? " (Anterior)" : "");
+            String title = "Area " + order + " - " + engine.getAreaName(order) + suffix;
+            areaBox.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createTitledBorder(
+                            BorderFactory.createLineBorder(borderColor, isLockedArea ? 1 : 2),
+                            title,
+                            TitledBorder.LEFT,
+                            TitledBorder.TOP,
+                            new Font("SansSerif", Font.BOLD, 13),
+                            titleColor),
+                    BorderFactory.createEmptyBorder(10, 10, 12, 10)));
         }
 
         refreshAchievementsGrid();
@@ -556,7 +852,7 @@ public class SwingGame {
                 s.getUnlockedAreaOrder(),
                 engine.getLuckLabel(),
                 lvl,
-                maxLvl,
+                areaCapLvl,
                 currentBase,
                 s.getClaimedAchievements().size(),
                 engine.getAchievements().size(),
@@ -576,7 +872,7 @@ public class SwingGame {
                 s.getLongestHitStreak(),
                 s.getLongestMissStreak(),
                 s.getPurchasedTiers().size(),
-                catalog.size()
+                engine.getCatalog().size()
         ));
     }
 
@@ -625,5 +921,16 @@ public class SwingGame {
             }
             g2.dispose();
         }
+    }
+
+    private String findAreaUnlockerName(int sourceAreaOrder) {
+        if (sourceAreaOrder >= 1) {
+            for (TierDefinition tier : engine.getCatalog()) {
+                if (tier.getAreaOrder() == sourceAreaOrder && tier.isUnlocksNextArea()) {
+                    return tier.getName();
+                }
+            }
+        }
+        return "Um passo a frente";
     }
 }

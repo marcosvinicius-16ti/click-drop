@@ -16,12 +16,13 @@ public class GameEngine {
     private static final double INITIAL_HIT_CHANCE = 0.15;
     private static final double MAX_HIT_CHANCE = 0.95;
     private static final long INITIAL_BASE_REWARD = 1;
-    private static final int MAX_COIN_POWER_LEVEL = 3;
-    private static final long[] COIN_POWER_COSTS = { 35L, 80L, 150L };
+    private static final int MAX_COIN_POWER_LEVEL = 6;
+    private static final long[] COIN_POWER_COSTS = { 35L, 80L, 150L, 510L, 1200L, 2100L };
     private static final String AREA_1_ID = "area_1";
 
     private final GameState state;
     private final Random random;
+    private final AreaCatalog areaCatalog = new AreaCatalog();
     private final List<TierDefinition> catalog;
     private final Map<Integer, String> areaNames = new HashMap<>();
     private final Map<Integer, Double> areaHitChanceCaps = new HashMap<>();
@@ -36,9 +37,11 @@ public class GameEngine {
     public GameEngine(GameState state, Random random) {
         this.state = state;
         this.random = random;
-        areaNames.put(1, "Sorte de principiante");
-        areaHitChanceCaps.put(1, 0.45);
-        this.catalog = buildInitialCatalog();
+        for (core.model.AreaDefinition area : areaCatalog.getAllAreas()) {
+            areaNames.put(area.getOrder(), area.getName());
+            areaHitChanceCaps.put(area.getOrder(), area.getHitChanceCap());
+        }
+        this.catalog = areaCatalog.getAllTiers();
         buildInitialAchievements();
         evaluateAchievements();
     }
@@ -315,6 +318,13 @@ public class GameEngine {
 
         long baseReward = getCurrentBaseReward();
         long gained = doubledFromPrevious ? baseReward * 2L : baseReward;
+        if (isAutoClick && state.isAutoClick5xArmed()) {
+            gained *= 5L;
+            state.setAutoClick5xArmed(false);
+        }
+        if (isAutoClick && hasGhostPrince2() && random.nextDouble() < 0.25) {
+            state.setAutoClick5xArmed(true);
+        }
 
         boolean armedNext = false;
         double critChance = getActiveCritChance();
@@ -413,27 +423,40 @@ public class GameEngine {
         return false;
     }
 
-    public int getAutoClickIntervalSeconds() {
-        for (TierDefinition tier : catalog) {
-            if (state.hasTier(tier.getId()) && tier.isUnlocksAutoClicker()) {
-                return tier.getAutoClickIntervalSeconds();
-            }
-        }
+        public int getAutoClickIntervalMs() {
+        if (state.hasTier("ghost_prince_2")) return 1300;
+        if (state.hasTier("ghost_prince_1")) return 1600;
+        if (state.hasTier("ghost_hand")) return 2000;
         return 0;
     }
 
+    public int getAutoClickIntervalSeconds() {
+        int ms = getAutoClickIntervalMs();
+        return ms <= 0 ? 0 : Math.max(1, ms / 1000);
+    }
+
     public double getAutoClickHitChance() {
-        for (TierDefinition tier : catalog) {
-            if (state.hasTier(tier.getId()) && tier.isUnlocksAutoClicker()) {
-                return tier.getAutoClickHitChance();
-            }
-        }
+        if (state.hasTier("ghost_prince_2")) return 0.70;
+        if (state.hasTier("ghost_prince_1")) return 0.65;
+        if (state.hasTier("ghost_hand")) return 0.65;
         return 0.0;
+    }
+
+    public boolean hasGhostPrince2() {
+        return state.hasTier("ghost_prince_2");
     }
 
     public int getCoinPowerLevel() { return state.getCoinPowerLevel(); }
     public int getMaxCoinPowerLevel() { return MAX_COIN_POWER_LEVEL; }
     public boolean isCoinPowerMaxed() { return state.getCoinPowerLevel() >= MAX_COIN_POWER_LEVEL; }
+    public int getMaxCoinPowerLevelForUnlockedArea() {
+        return state.getUnlockedAreaOrder() <= 1 ? Math.min(MAX_COIN_POWER_LEVEL, 3) : MAX_COIN_POWER_LEVEL;
+    }
+
+    public boolean isCoinPowerMaxedForArea() {
+        return state.getCoinPowerLevel() >= getMaxCoinPowerLevelForUnlockedArea();
+    }
+
 
     public long getNextCoinPowerCost() {
         int lvl = state.getCoinPowerLevel();
@@ -444,7 +467,7 @@ public class GameEngine {
     }
 
     public boolean buyCoinPowerUpgrade() {
-        if (isCoinPowerMaxed()) return false;
+        if (isCoinPowerMaxedForArea()) return false;
         long cost = getNextCoinPowerCost();
         if (cost < 0 || state.getCoins() < cost) return false;
 
@@ -458,6 +481,8 @@ public class GameEngine {
         TierDefinition tier = findTierById(tierId);
         if (tier == null || state.hasTier(tierId)) return false;
         if (tier.getAreaOrder() > state.getUnlockedAreaOrder()) return false;
+        if ("ghost_prince_1".equals(tierId) && !state.hasTier("ghost_hand")) return false;
+        if ("ghost_prince_2".equals(tierId) && !state.hasTier("ghost_prince_1")) return false;
         if (state.getCoins() < tier.getCost()) return false;
 
         state.spendCoins(tier.getCost());
@@ -514,6 +539,9 @@ public class GameEngine {
                 highest = Math.max(highest, tier.getCritChance());
             }
         }
+        if (state.hasTier("golden_rain")) {
+            highest = Math.max(highest, 0.35);
+        }
         return highest;
     }
 
@@ -531,7 +559,8 @@ public class GameEngine {
         if (interval <= 0) return 0.0;
         double autoChance = Math.min(MAX_HIT_CHANCE, getAutoClickHitChance());
         double expectedReward = getCurrentBaseReward() * (1.0 + getActiveCritChance());
-        return (autoChance * expectedReward) / interval;
+        double intervalSec = getAutoClickIntervalMs() / 1000.0;
+        return intervalSec <= 0 ? 0.0 : (autoChance * expectedReward) / intervalSec;
     }
 
     public List<TierDefinition> getCatalog() { return catalog; }

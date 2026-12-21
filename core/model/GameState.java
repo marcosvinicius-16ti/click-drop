@@ -23,6 +23,7 @@ public class GameState {
     private int longestHitStreak;
 
     private boolean nextClickDoubleArmed;
+    private boolean autoClick5xArmed;
     private int unlockedAreaOrder = 1;
     private int coinPowerLevel = 0;
 
@@ -114,6 +115,8 @@ public class GameState {
 
     public boolean isNextClickDoubleArmed() { return nextClickDoubleArmed; }
     public void setNextClickDoubleArmed(boolean armed) { this.nextClickDoubleArmed = armed; }
+    public boolean isAutoClick5xArmed() { return autoClick5xArmed; }
+    public void setAutoClick5xArmed(boolean armed) { this.autoClick5xArmed = armed; }
     public int getUnlockedAreaOrder() { return unlockedAreaOrder; }
     public void unlockNextArea() { this.unlockedAreaOrder++; }
 
