@@ -43,6 +43,8 @@ import javax.swing.text.Element;
 import javax.swing.text.SimpleAttributeSet;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
+import javax.swing.JScrollBar;
+import javax.swing.JViewport;
 
 public class SwingGame {
     private static final long MANUAL_DPS_WINDOW_MS = 5000L;
@@ -61,6 +63,12 @@ public class SwingGame {
     private JButton clickButton;
     private JTextPane logArea;
     private static final int MAX_LOG_LINES = 150;
+    private JLabel autoPulseLabel;
+    private JButton jumpToLatestLogButton;
+    private final java.util.ArrayDeque<String> pendingLogQueue = new java.util.ArrayDeque<>();
+    private javax.swing.Timer logFlushTimer;
+    private String lastAutoPulseText = "AUTO: inativo";
+    private boolean manualLogSkipToggle = false;
     private JTextArea statsArea;
 
     private JLabel coinPowerTitleLabel;
@@ -175,6 +183,13 @@ public class SwingGame {
         logScroll.setBorder(BorderFactory.createLineBorder(new Color(75, 75, 90), 1));
         logScroll.setPreferredSize(new Dimension(520, 210));
         logScroll.getVerticalScrollBar().setUnitIncrement(16);
+        logScroll.getVerticalScrollBar().addAdjustmentListener(e -> {
+            JScrollBar bar = logScroll.getVerticalScrollBar();
+            boolean atBottom = (bar.getMaximum() - (bar.getValue() + bar.getVisibleAmount())) <= 28;
+            if (atBottom && jumpToLatestLogButton != null) {
+                jumpToLatestLogButton.setVisible(false);
+            }
+        });
 
         JButton clearLogBtn = new JButton("Limpar log") {
             @Override
@@ -200,11 +215,40 @@ public class SwingGame {
         logTitle.setFont(new Font("SansSerif", Font.BOLD, 12));
         logTitle.setForeground(new Color(245, 215, 115));
 
+        autoPulseLabel = new JLabel(lastAutoPulseText);
+        autoPulseLabel.setFont(new Font("Monospaced", Font.BOLD, 11));
+        autoPulseLabel.setForeground(new Color(116, 185, 255));
+
+        jumpToLatestLogButton = new JButton("Novos eventos ↓");
+        jumpToLatestLogButton.setFocusPainted(false);
+        jumpToLatestLogButton.setContentAreaFilled(false);
+        jumpToLatestLogButton.setOpaque(true);
+        jumpToLatestLogButton.setBackground(new Color(180, 138, 28));
+        jumpToLatestLogButton.setForeground(new Color(20, 18, 12));
+        jumpToLatestLogButton.setFont(new Font("SansSerif", Font.BOLD, 11));
+        jumpToLatestLogButton.setVisible(false);
+        jumpToLatestLogButton.addActionListener(e -> {
+            if (logArea != null) {
+                logArea.setCaretPosition(logArea.getStyledDocument().getLength());
+            }
+            jumpToLatestLogButton.setVisible(false);
+        });
+
+        JPanel logActions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 6, 0));
+        logActions.setOpaque(false);
+        logActions.add(jumpToLatestLogButton);
+        logActions.add(clearLogBtn);
+
+        JPanel logLeft = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 0));
+        logLeft.setOpaque(false);
+        logLeft.add(logTitle);
+        logLeft.add(autoPulseLabel);
+
         JPanel logHeader = new JPanel(new BorderLayout());
         logHeader.setOpaque(false);
         logHeader.setBorder(BorderFactory.createEmptyBorder(0, 2, 4, 2));
-        logHeader.add(logTitle, BorderLayout.WEST);
-        logHeader.add(clearLogBtn, BorderLayout.EAST);
+        logHeader.add(logLeft, BorderLayout.WEST);
+        logHeader.add(logActions, BorderLayout.EAST);
 
         JPanel logContainer = new JPanel(new BorderLayout());
         logContainer.setOpaque(false);
@@ -652,7 +696,24 @@ public class SwingGame {
             }
             ClickResult result = engine.tickAutoClick();
             if (result != null) {
-                appendLog(formatClickResult(result));
+                                String manualLine = formatClickResult(result);
+                String manualUpper = manualLine.toUpperCase(java.util.Locale.ROOT);
+                boolean isSpecialManual = manualUpper.contains("5X")
+                        || manualUpper.contains("CRITIC")
+                        || manualUpper.contains("CRÍTIC")
+                        || manualUpper.contains("DOBR")
+                        || manualUpper.contains("FALH")
+                        || manualUpper.contains("ERROU")
+                        || manualUpper.contains("MISS");
+                boolean throttleManualVisual = engine.hasGhostPrince2() && !isSpecialManual;
+                if (throttleManualVisual) {
+                    manualLogSkipToggle = !manualLogSkipToggle;
+                    if (manualLogSkipToggle) {
+                        appendLog(manualLine);
+                    }
+                } else {
+                    appendLog(manualLine);
+                }
                 if (engine.getState().isAutoClick5xArmed()) {
                     appendLog("[5X ARMADO] Proximo auto-click dara 5x!");
                 }
@@ -664,6 +725,8 @@ public class SwingGame {
         autoClickTimer.start();
 
         hudTimer = new Timer(250, e -> updateCoinsLabel());
+        logFlushTimer = new javax.swing.Timer(100, e -> flushPendingLogs());
+        logFlushTimer.start();
         hudTimer.start();
     }
     private void syncAutoClickTimerDelay() {
@@ -682,7 +745,24 @@ public class SwingGame {
         if (result.isHit() && result.getCoinsGained() > 0) {
             recentManualGains.addLast(new long[]{ System.currentTimeMillis(), result.getCoinsGained() });
         }
-        appendLog(formatClickResult(result));
+                        String manualLine = formatClickResult(result);
+                String manualUpper = manualLine.toUpperCase(java.util.Locale.ROOT);
+                boolean isSpecialManual = manualUpper.contains("5X")
+                        || manualUpper.contains("CRITIC")
+                        || manualUpper.contains("CRÍTIC")
+                        || manualUpper.contains("DOBR")
+                        || manualUpper.contains("FALH")
+                        || manualUpper.contains("ERROU")
+                        || manualUpper.contains("MISS");
+                boolean throttleManualVisual = engine.hasGhostPrince2() && !isSpecialManual;
+                if (throttleManualVisual) {
+                    manualLogSkipToggle = !manualLogSkipToggle;
+                    if (manualLogSkipToggle) {
+                        appendLog(manualLine);
+                    }
+                } else {
+                    appendLog(manualLine);
+                }
                 if (engine.getState().isAutoClick5xArmed()) {
                     appendLog("[5X ARMADO] Proximo auto-click dara 5x!");
                 }
@@ -821,34 +901,67 @@ public class SwingGame {
     }
 
         private void appendLog(String line) {
-        if (logArea == null || line == null) {
+        if (line == null) {
             return;
         }
-        StyledDocument doc = logArea.getStyledDocument();
-        String upper = line.toUpperCase(java.util.Locale.ROOT);
+        synchronized (pendingLogQueue) {
+            pendingLogQueue.addLast(line);
+            while (pendingLogQueue.size() > 400) {
+                pendingLogQueue.removeFirst();
+            }
+        }
+    }
 
-        Color color = new Color(230, 230, 240); // Acerto normal / padrao: branco
-        boolean bold = false;
-
-        if (upper.contains("[LOJA]") || upper.contains("[CONQUISTA")) {
-            color = new Color(123, 237, 159); // Verde claro
-        } else if (upper.contains("5X") || upper.contains("CRITIC") || upper.contains("CRÍTIC") || upper.contains("DOBR")) {
-            color = new Color(255, 208, 70);  // Dourado
-            bold = true;
-        } else if (upper.contains("FALH") || upper.contains("ERROU") || upper.contains("MISS")) {
-            color = new Color(255, 107, 107); // Vermelho
-        } else if (upper.contains("AUTO") || upper.contains("FANTASMA")) {
-            color = new Color(116, 185, 255); // Azul claro
+    private void flushPendingLogs() {
+        if (logArea == null) {
+            return;
+        }
+        java.util.List<String> batch = new java.util.ArrayList<>();
+        synchronized (pendingLogQueue) {
+            if (pendingLogQueue.isEmpty()) {
+                return;
+            }
+            int limit = 200;
+            while (!pendingLogQueue.isEmpty() && limit-- > 0) {
+                batch.add(pendingLogQueue.removeFirst());
+            }
         }
 
-        SimpleAttributeSet attrs = new SimpleAttributeSet();
-        StyleConstants.setForeground(attrs, color);
-        StyleConstants.setBold(attrs, bold);
-        StyleConstants.setFontFamily(attrs, "Monospaced");
-        StyleConstants.setFontSize(attrs, 14);
+        java.awt.Container parent = logArea.getParent();
+        JScrollPane scroll = (parent instanceof JViewport) && (parent.getParent() instanceof JScrollPane)
+                ? (JScrollPane) parent.getParent()
+                : null;
+        JScrollBar bar = scroll != null ? scroll.getVerticalScrollBar() : null;
+        boolean stickToBottom = true;
+        if (bar != null && bar.getMaximum() > bar.getVisibleAmount()) {
+            stickToBottom = (bar.getMaximum() - (bar.getValue() + bar.getVisibleAmount())) <= 28;
+        }
 
+        StyledDocument doc = logArea.getStyledDocument();
         try {
-            doc.insertString(doc.getLength(), line + "\n", attrs);
+            for (String line : batch) {
+                String upper = line.toUpperCase(java.util.Locale.ROOT);
+                Color color = new Color(230, 230, 240);
+                boolean bold = false;
+
+                if (upper.contains("[LOJA]") || upper.contains("[CONQUISTA")) {
+                    color = new Color(123, 237, 159);
+                } else if (upper.contains("5X") || upper.contains("CRITIC") || upper.contains("CRÍTIC") || upper.contains("DOBR")) {
+                    color = new Color(255, 208, 70);
+                    bold = true;
+                } else if (upper.contains("FALH") || upper.contains("ERROU") || upper.contains("MISS")) {
+                    color = new Color(255, 107, 107);
+                } else if (upper.contains("AUTO") || upper.contains("FANTASMA") || upper.contains("PRÍNCIPE") || upper.contains("PRINCIPE") || upper.contains("MÃO") || upper.contains("MAO")) {
+                    color = new Color(116, 185, 255);
+                }
+
+                SimpleAttributeSet attrs = new SimpleAttributeSet();
+                StyleConstants.setForeground(attrs, color);
+                StyleConstants.setBold(attrs, bold);
+                StyleConstants.setFontFamily(attrs, "Monospaced");
+                StyleConstants.setFontSize(attrs, 14);
+                doc.insertString(doc.getLength(), line + "\n", attrs);
+            }
 
             Element root = doc.getDefaultRootElement();
             int excess = root.getElementCount() - MAX_LOG_LINES;
@@ -857,11 +970,17 @@ public class SwingGame {
                 doc.remove(0, removeEnd.getEndOffset());
             }
 
-            logArea.setCaretPosition(doc.getLength());
+            if (stickToBottom) {
+                logArea.setCaretPosition(doc.getLength());
+                if (jumpToLatestLogButton != null) {
+                    jumpToLatestLogButton.setVisible(false);
+                }
+            } else if (jumpToLatestLogButton != null) {
+                jumpToLatestLogButton.setVisible(true);
+            }
         } catch (BadLocationException ignored) {
         }
     }
-
     private void refreshAchievementsGrid() {
         List<AchievementDefinition> list = engine.getAchievements();
         int claimedCount = 0;
