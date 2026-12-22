@@ -90,16 +90,6 @@ public class AreaCatalog {
                 "Aumenta 15% da sorte e eleva a chance de critico para 35% (sem niveis adicionais).",
                 1300, 0.15, 0, true, 0.35, false, 0, 0.0, false));
         tiers.add(new TierDefinition(
-                "ghost_prince_1", AREA_2_ID, 2,
-                "Principe fantasma (Nv. 1)",
-                "Evolui o auto-click para 1.6s de intervalo mantendo 65% de chance de acerto.",
-                650, 0.0, 0, false, 0.0, true, 2, 0.65, false));
-        tiers.add(new TierDefinition(
-                "ghost_prince_2", AREA_2_ID, 2,
-                "Principe fantasma (Nv. 2)",
-                "Reduz o auto-click para 1.3s, sobe o acerto para 70% e da 25% de chance do proximo auto dar 5x.",
-                2500, 0.0, 0, false, 0.0, true, 1, 0.70, false));
-        tiers.add(new TierDefinition(
                 "area2_pets_gate", AREA_2_ID, 2,
                 "Chamado dos Pets",
                 "Com essa melhoria voce vai desbloquear \"Pets\". Alem disso, aumenta 20% da sorte.",

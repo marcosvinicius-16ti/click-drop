@@ -26,6 +26,7 @@ public class GameState {
     private boolean autoClick5xArmed;
     private int unlockedAreaOrder = 1;
     private int coinPowerLevel = 0;
+    private int autoClickUpgradeLevel = 0;
 
     private final Set<String> purchasedTiers = new HashSet<>();
     private final Set<String> claimableAchievements = new LinkedHashSet<>();
@@ -112,6 +113,10 @@ public class GameState {
 
     public int getCoinPowerLevel() { return coinPowerLevel; }
     public void incrementCoinPowerLevel() { this.coinPowerLevel++; }
+
+    public int getAutoClickUpgradeLevel() { return autoClickUpgradeLevel; }
+    public void setAutoClickUpgradeLevel(int level) { this.autoClickUpgradeLevel = Math.max(0, Math.min(2, level)); }
+    public void incrementAutoClickUpgradeLevel() { this.autoClickUpgradeLevel = Math.min(2, this.autoClickUpgradeLevel + 1); }
 
     public boolean isNextClickDoubleArmed() { return nextClickDoubleArmed; }
     public void setNextClickDoubleArmed(boolean armed) { this.nextClickDoubleArmed = armed; }

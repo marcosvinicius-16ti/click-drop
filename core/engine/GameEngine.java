@@ -18,6 +18,7 @@ public class GameEngine {
     private static final long INITIAL_BASE_REWARD = 1;
     private static final int MAX_COIN_POWER_LEVEL = 6;
     private static final long[] COIN_POWER_COSTS = { 35L, 80L, 150L, 510L, 1200L, 2100L };
+    private static final long[] AUTO_CLICK_UPGRADE_COSTS = { 650L, 2500L };
     private static final String AREA_1_ID = "area_1";
 
     private final GameState state;
@@ -424,8 +425,9 @@ public class GameEngine {
     }
 
         public int getAutoClickIntervalMs() {
-        if (state.hasTier("ghost_prince_2")) return 1300;
-        if (state.hasTier("ghost_prince_1")) return 1600;
+        int lvl = getAutoClickUpgradeLevel();
+        if (lvl >= 2) return 550;
+        if (lvl >= 1) return 900;
         if (state.hasTier("ghost_hand")) return 2000;
         return 0;
     }
@@ -436,14 +438,60 @@ public class GameEngine {
     }
 
     public double getAutoClickHitChance() {
-        if (state.hasTier("ghost_prince_2")) return 0.70;
-        if (state.hasTier("ghost_prince_1")) return 0.65;
+        int lvl = getAutoClickUpgradeLevel();
+        if (lvl >= 2) return 0.75;
+        if (lvl >= 1) return 0.68;
         if (state.hasTier("ghost_hand")) return 0.65;
         return 0.0;
     }
 
+    public int getAutoClickUpgradeLevel() {
+        int lvl = state.getAutoClickUpgradeLevel();
+        if (lvl < 2 && state.hasTier("ghost_prince_2")) lvl = 2;
+        else if (lvl < 1 && state.hasTier("ghost_prince_1")) lvl = 1;
+        return lvl;
+    }
+
+    public int getMaxAutoClickUpgradeLevel() {
+        return 2;
+    }
+
+    public long getNextAutoClickUpgradeCost() {
+        int lvl = getAutoClickUpgradeLevel();
+        if (lvl < 0 || lvl >= AUTO_CLICK_UPGRADE_COSTS.length) return -1L;
+        return AUTO_CLICK_UPGRADE_COSTS[lvl];
+    }
+
+    public boolean canUpgradeAutoClick() {
+        return state.hasTier("ghost_hand") && getAutoClickUpgradeLevel() < getMaxAutoClickUpgradeLevel();
+    }
+
+    public boolean buyAutoClickUpgrade() {
+        if (!canUpgradeAutoClick()) return false;
+        long cost = getNextAutoClickUpgradeCost();
+        if (cost < 0 || state.getCoins() < cost) return false;
+        state.spendCoins(cost);
+        int nextLvl = getAutoClickUpgradeLevel() + 1;
+        state.setAutoClickUpgradeLevel(nextLvl);
+        if (nextLvl >= 1) state.addTier("ghost_prince_1");
+        if (nextLvl >= 2) state.addTier("ghost_prince_2");
+        evaluateAchievements();
+        return true;
+    }
+
+    public String getActiveAutoClickName() {
+        int lvl = getAutoClickUpgradeLevel();
+        if (lvl >= 2) return "Principe fantasma (Nv. 2)";
+        if (lvl >= 1) return "Principe fantasma (Nv. 1)";
+        if (state.hasTier("ghost_hand")) return "Mao fantasma";
+        return "Nenhum";
+    }
+
+    public double getAutoClickIntervalSecondsPrecise() {
+        return getAutoClickIntervalMs() / 1000.0;
+    }
     public boolean hasGhostPrince2() {
-        return state.hasTier("ghost_prince_2");
+        return getAutoClickUpgradeLevel() >= 2;
     }
 
     public int getCoinPowerLevel() { return state.getCoinPowerLevel(); }
@@ -481,8 +529,8 @@ public class GameEngine {
         TierDefinition tier = findTierById(tierId);
         if (tier == null || state.hasTier(tierId)) return false;
         if (tier.getAreaOrder() > state.getUnlockedAreaOrder()) return false;
-        if ("ghost_prince_1".equals(tierId) && !state.hasTier("ghost_hand")) return false;
-        if ("ghost_prince_2".equals(tierId) && !state.hasTier("ghost_prince_1")) return false;
+        if ("ghost_prince_1".equals(tierId)) return false;
+        if ("ghost_prince_2".equals(tierId)) return false;
         if (state.getCoins() < tier.getCost()) return false;
 
         state.spendCoins(tier.getCost());

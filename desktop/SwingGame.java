@@ -37,6 +37,12 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import javax.swing.JTextPane;
+import javax.swing.text.BadLocationException;
+import javax.swing.text.Element;
+import javax.swing.text.SimpleAttributeSet;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.StyledDocument;
 
 public class SwingGame {
     private static final long MANUAL_DPS_WINDOW_MS = 5000L;
@@ -53,13 +59,19 @@ public class SwingGame {
     private JLabel luckLabel;
     private JLabel statusBannerLabel;
     private JButton clickButton;
-    private JTextArea logArea;
+    private JTextPane logArea;
+    private static final int MAX_LOG_LINES = 150;
     private JTextArea statsArea;
 
     private JLabel coinPowerTitleLabel;
     private JLabel coinPowerDescLabel;
     private JLabel coinPowerCardDescLabel;
     private JButton coinPowerButton;
+    private JPanel princeCard;
+    private JLabel princeTitleLabel;
+    private JLabel princeDescLabel;
+    private JLabel princeCardDescLabel;
+    private JButton princeUpgradeButton;
 
     private JLabel achievementsCountLabel;
     private JPanel achievementsGridPanel;
@@ -150,12 +162,55 @@ public class SwingGame {
         center.add(clickButton);
         center.add(Box.createVerticalStrut(20));
 
-        logArea = new JTextArea(10, 40);
+        logArea = new JTextPane();
         logArea.setEditable(false);
-        logArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        logArea.setBackground(new Color(18, 18, 22));
+        logArea.setForeground(new Color(230, 230, 240));
+        logArea.setCaretColor(new Color(230, 230, 240));
+        logArea.setFont(new Font("Monospaced", Font.PLAIN, 14));
+        logArea.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+
         JScrollPane logScroll = new JScrollPane(logArea);
-        logScroll.setBorder(BorderFactory.createTitledBorder("Registro de cliques"));
-        center.add(logScroll);
+        logScroll.getViewport().setBackground(new Color(18, 18, 22));
+        logScroll.setBorder(BorderFactory.createLineBorder(new Color(75, 75, 90), 1));
+        logScroll.setPreferredSize(new Dimension(520, 210));
+        logScroll.getVerticalScrollBar().setUnitIncrement(16);
+
+        JButton clearLogBtn = new JButton("Limpar log") {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(new Color(45, 45, 56));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        clearLogBtn.setFocusPainted(false);
+        clearLogBtn.setContentAreaFilled(false);
+        clearLogBtn.setOpaque(true);
+        clearLogBtn.setFont(new Font("SansSerif", Font.BOLD, 11));
+        clearLogBtn.setForeground(new Color(220, 220, 235));
+        clearLogBtn.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(95, 95, 112), 1),
+                BorderFactory.createEmptyBorder(3, 10, 3, 10)));
+        clearLogBtn.addActionListener(e -> logArea.setText(""));
+
+        JLabel logTitle = new JLabel("Registro de cliques");
+        logTitle.setFont(new Font("SansSerif", Font.BOLD, 12));
+        logTitle.setForeground(new Color(245, 215, 115));
+
+        JPanel logHeader = new JPanel(new BorderLayout());
+        logHeader.setOpaque(false);
+        logHeader.setBorder(BorderFactory.createEmptyBorder(0, 2, 4, 2));
+        logHeader.add(logTitle, BorderLayout.WEST);
+        logHeader.add(clearLogBtn, BorderLayout.EAST);
+
+        JPanel logContainer = new JPanel(new BorderLayout());
+        logContainer.setOpaque(false);
+        logContainer.add(logHeader, BorderLayout.NORTH);
+        logContainer.add(logScroll, BorderLayout.CENTER);
+        center.add(logContainer);
 
         panel.add(center, BorderLayout.CENTER);
         return panel;
@@ -344,6 +399,54 @@ public class SwingGame {
                 grid.add(card);
             }
 
+            if (areaOrder == 2) {
+                JPanel pCard = new JPanel(new BorderLayout(6, 6));
+                this.princeCard = pCard;
+                pCard.setPreferredSize(new Dimension(220, 165));
+                pCard.setBackground(new Color(38, 38, 46));
+                pCard.setBorder(BorderFactory.createCompoundBorder(
+                        BorderFactory.createLineBorder(new Color(95, 95, 112), 1),
+                        BorderFactory.createEmptyBorder(9, 9, 9, 9)));
+
+                princeTitleLabel = new JLabel("Principe fantasma");
+                princeTitleLabel.setForeground(Color.WHITE);
+                princeTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+
+                princeDescLabel = new JLabel("Nv. 0/2");
+                princeDescLabel.setForeground(new Color(240, 200, 85));
+                princeDescLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+
+                princeCardDescLabel = new JLabel("");
+                princeCardDescLabel.setForeground(new Color(195, 195, 208));
+                princeCardDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
+                princeCardDescLabel.setVerticalAlignment(SwingConstants.TOP);
+
+                princeUpgradeButton = new JButton("Evoluir") {
+                    @Override
+                    protected void paintComponent(Graphics g) {
+                        Object prop = getClientProperty("bgColor");
+                        Color fill = (prop instanceof Color) ? (Color) prop : new Color(54, 54, 66);
+                        Graphics2D g2 = (Graphics2D) g.create();
+                        g2.setColor(fill);
+                        g2.fillRect(0, 0, getWidth(), getHeight());
+                        g2.dispose();
+                        super.paintComponent(g);
+                    }
+                };
+                princeUpgradeButton.setFocusPainted(false);
+                princeUpgradeButton.setFont(new Font("SansSerif", Font.BOLD, 12));
+                princeUpgradeButton.addActionListener(e -> handleBuyPrinceUpgrade());
+
+                JPanel pTop = new JPanel(new GridLayout(2, 1, 2, 2));
+                pTop.setOpaque(false);
+                pTop.add(princeTitleLabel);
+                pTop.add(princeDescLabel);
+
+                pCard.add(pTop, BorderLayout.NORTH);
+                pCard.add(princeCardDescLabel, BorderLayout.CENTER);
+                pCard.add(princeUpgradeButton, BorderLayout.SOUTH);
+                grid.add(pCard);
+            }
             areaGridsByOrder.put(areaOrder, grid);
             areaContent.add(grid);
 
@@ -550,6 +653,9 @@ public class SwingGame {
             ClickResult result = engine.tickAutoClick();
             if (result != null) {
                 appendLog(formatClickResult(result));
+                if (engine.getState().isAutoClick5xArmed()) {
+                    appendLog("[5X ARMADO] Proximo auto-click dara 5x!");
+                }
                 logNewClaimableAchievements();
                 syncAutoClickTimerDelay();
         refreshAll();
@@ -564,7 +670,7 @@ public class SwingGame {
         if (autoClickTimer == null || !engine.hasAutoClicker()) {
             return;
         }
-        int targetMs = Math.max(1300, engine.getAutoClickIntervalMs());
+        int targetMs = engine.getAutoClickIntervalMs();
         if (autoClickTimer.getDelay() != targetMs) {
             autoClickTimer.setDelay(targetMs);
             autoClickTimer.restart();
@@ -577,11 +683,32 @@ public class SwingGame {
             recentManualGains.addLast(new long[]{ System.currentTimeMillis(), result.getCoinsGained() });
         }
         appendLog(formatClickResult(result));
+                if (engine.getState().isAutoClick5xArmed()) {
+                    appendLog("[5X ARMADO] Proximo auto-click dara 5x!");
+                }
         logNewClaimableAchievements();
         syncAutoClickTimerDelay();
         refreshAll();
     }
 
+    private void handleBuyPrinceUpgrade() {
+        int prev = engine.getAutoClickUpgradeLevel();
+        if (engine.buyAutoClickUpgrade()) {
+            appendLog("[LOJA] " + engine.getActiveAutoClickName() + " ativo ("
+                    + String.format(java.util.Locale.US, "%.1fs", engine.getAutoClickIntervalSecondsPrecise()) + ")");
+            logNewClaimableAchievements();
+        } else if (!sHasGhostHand()) {
+            appendLog("[LOJA] Compre Mao fantasma na Area 1 primeiro.");
+        } else if (prev < engine.getMaxAutoClickUpgradeLevel()) {
+            appendLog("[LOJA] Moedas insuficientes para evoluir o Principe fantasma.");
+        }
+        syncAutoClickTimerDelay();
+        refreshAll();
+    }
+
+    private boolean sHasGhostHand() {
+        return engine.getState().hasTier("ghost_hand");
+    }
     private void handleBuyCoinPower() {
         int prevLevel = engine.getCoinPowerLevel();
         if (engine.buyCoinPowerUpgrade()) {
@@ -693,9 +820,46 @@ public class SwingGame {
         return linha;
     }
 
-    private void appendLog(String text) {
-        logArea.append(text + "\n");
-        logArea.setCaretPosition(logArea.getDocument().getLength());
+        private void appendLog(String line) {
+        if (logArea == null || line == null) {
+            return;
+        }
+        StyledDocument doc = logArea.getStyledDocument();
+        String upper = line.toUpperCase(java.util.Locale.ROOT);
+
+        Color color = new Color(230, 230, 240); // Acerto normal / padrao: branco
+        boolean bold = false;
+
+        if (upper.contains("[LOJA]") || upper.contains("[CONQUISTA")) {
+            color = new Color(123, 237, 159); // Verde claro
+        } else if (upper.contains("5X") || upper.contains("CRITIC") || upper.contains("CRÍTIC") || upper.contains("DOBR")) {
+            color = new Color(255, 208, 70);  // Dourado
+            bold = true;
+        } else if (upper.contains("FALH") || upper.contains("ERROU") || upper.contains("MISS")) {
+            color = new Color(255, 107, 107); // Vermelho
+        } else if (upper.contains("AUTO") || upper.contains("FANTASMA")) {
+            color = new Color(116, 185, 255); // Azul claro
+        }
+
+        SimpleAttributeSet attrs = new SimpleAttributeSet();
+        StyleConstants.setForeground(attrs, color);
+        StyleConstants.setBold(attrs, bold);
+        StyleConstants.setFontFamily(attrs, "Monospaced");
+        StyleConstants.setFontSize(attrs, 14);
+
+        try {
+            doc.insertString(doc.getLength(), line + "\n", attrs);
+
+            Element root = doc.getDefaultRootElement();
+            int excess = root.getElementCount() - MAX_LOG_LINES;
+            if (excess > 0) {
+                Element removeEnd = root.getElement(excess - 1);
+                doc.remove(0, removeEnd.getEndOffset());
+            }
+
+            logArea.setCaretPosition(doc.getLength());
+        } catch (BadLocationException ignored) {
+        }
     }
 
     private void refreshAchievementsGrid() {
@@ -813,6 +977,36 @@ public class SwingGame {
             }
         }
 
+        if (princeUpgradeButton != null) {
+            int pLvl = engine.getAutoClickUpgradeLevel();
+            int pMax = engine.getMaxAutoClickUpgradeLevel();
+            boolean hasHand = s.hasTier("ghost_hand");
+            if (pLvl >= pMax) {
+                princeTitleLabel.setText("Principe fantasma (Nv. " + pLvl + "/" + pMax + " - MAX)");
+                princeDescLabel.setText("0.55s | 75% acerto | 5x (25%)");
+                princeCardDescLabel.setText("<html><body style='width:185px'>Auto-click no maximo (0.55s, 75% acerto e chance de 5x).</body></html>");
+                styleActionButton(princeUpgradeButton, "Maximo", false, true, false);
+            } else if (!hasHand) {
+                princeTitleLabel.setText("Principe fantasma (Nv. " + pLvl + "/" + pMax + ")");
+                princeDescLabel.setText("Requer Mao fantasma");
+                princeCardDescLabel.setText("<html><body style='width:185px'>Compre Mao fantasma na Area 1 para liberar a evolucao.</body></html>");
+                styleActionButton(princeUpgradeButton, "Bloqueado", false, false, true);
+            } else {
+                long pCost = engine.getNextAutoClickUpgradeCost();
+                String nextInfo = (pLvl == 0)
+                        ? "Evolui para 0.9s e 68% de acerto."
+                        : "Evolui para 0.55s, 75% acerto e 25% de 5x.";
+                princeTitleLabel.setText("Principe fantasma (Nv. " + pLvl + "/" + pMax + ")");
+                princeDescLabel.setText(pCost + " moedas");
+                princeCardDescLabel.setText("<html><body style='width:185px'>" + nextInfo + "</body></html>");
+                boolean canBuyPrince = pCost >= 0 && s.getCoins() >= pCost && unlockedArea >= 2;
+                styleActionButton(princeUpgradeButton, "Evoluir (" + pCost + ")", canBuyPrince, false, unlockedArea < 2);
+            }
+        }
+        if (statusBannerLabel != null && engine.hasAutoClicker()) {
+            String intervalStr = String.format(java.util.Locale.US, "%.1fs", engine.getAutoClickIntervalSecondsPrecise());
+            statusBannerLabel.setText(engine.getActiveAutoClickName() + " ativa (a cada " + intervalStr + ")");
+        }
         syncCoinPowerCardPlacement(unlockedArea);
         if (togglePreviousAreasButton != null) {
             boolean hasPrevious = unlockedArea > 1;
