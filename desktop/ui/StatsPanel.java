@@ -39,6 +39,9 @@ public class StatsPanel extends JPanel {
         public final List<Double> coinsSeries;
         public final List<Double> dpsSeries;
         public final List<Double> streakSeries;
+        public final List<SparklineChartPanel.BucketPoint> coinsBuckets;
+        public final List<SparklineChartPanel.BucketPoint> dpsBuckets;
+        public final List<SparklineChartPanel.BucketPoint> streakBuckets;
 
         public Snapshot(
                 String areaName,
@@ -60,6 +63,32 @@ public class StatsPanel extends JPanel {
                 List<Double> coinsSeries,
                 List<Double> dpsSeries,
                 List<Double> streakSeries) {
+            this(areaName, totalCoinsEarned, clickValue, dps, playTimeFormatted, totalClicks, achievementsUnlocked, achievementsTotal, buffsBought, buffsTotal, bestHitStreak, bestMissStreak, bestSingleClick, peakCoinsHeld, peakDps, timelineText, coinsSeries, dpsSeries, streakSeries, Collections.emptyList(), Collections.emptyList(), Collections.emptyList());
+        }
+
+        public Snapshot(
+                String areaName,
+                double totalCoinsEarned,
+                double clickValue,
+                double dps,
+                String playTimeFormatted,
+                long totalClicks,
+                int achievementsUnlocked,
+                int achievementsTotal,
+                int buffsBought,
+                int buffsTotal,
+                int bestHitStreak,
+                int bestMissStreak,
+                double bestSingleClick,
+                double peakCoinsHeld,
+                double peakDps,
+                String timelineText,
+                List<Double> coinsSeries,
+                List<Double> dpsSeries,
+                List<Double> streakSeries,
+                List<SparklineChartPanel.BucketPoint> coinsBuckets,
+                List<SparklineChartPanel.BucketPoint> dpsBuckets,
+                List<SparklineChartPanel.BucketPoint> streakBuckets) {
             this.areaName = areaName;
             this.totalCoinsEarned = totalCoinsEarned;
             this.clickValue = clickValue;
@@ -79,6 +108,9 @@ public class StatsPanel extends JPanel {
             this.coinsSeries = coinsSeries != null ? coinsSeries : Collections.emptyList();
             this.dpsSeries = dpsSeries != null ? dpsSeries : Collections.emptyList();
             this.streakSeries = streakSeries != null ? streakSeries : Collections.emptyList();
+            this.coinsBuckets = coinsBuckets != null ? coinsBuckets : Collections.emptyList();
+            this.dpsBuckets = dpsBuckets != null ? dpsBuckets : Collections.emptyList();
+            this.streakBuckets = streakBuckets != null ? streakBuckets : Collections.emptyList();
         }
     }
 
@@ -107,6 +139,10 @@ public class StatsPanel extends JPanel {
     private final JButton btnSeriesStreak = new JButton("Sequencia");
 
     private Snapshot lastSnapshot;
+    private final JButton btnScaleMode = new JButton("Escala: Completa");
+    private final JLabel axisCountdownLabel = new JLabel("Atualizacao do grafico: 30s");
+    private int axisCountdownSeconds = 30;
+    private javax.swing.Timer axisScaleTimer;
     private int activeSeriesMode = 0;
 
     public StatsPanel() {
@@ -274,6 +310,18 @@ public class StatsPanel extends JPanel {
         buttons.add(btnSeriesCoins);
         buttons.add(btnSeriesDps);
         buttons.add(btnSeriesStreak);
+        DarkSlateTheme.styleGhostButton(btnScaleMode, DarkSlateTheme.ACCENT_GOLD, DarkSlateTheme.ACCENT_GOLD);
+        btnScaleMode.addActionListener(e -> {
+            boolean nextRecent = !"Escala: Recente".equals(btnScaleMode.getText());
+            btnScaleMode.setText(nextRecent ? "Escala: Recente" : "Escala: Completa");
+            chartPanel.setRecentScale(nextRecent);
+        });
+        buttons.add(btnScaleMode);
+        axisCountdownLabel.setFont(DarkSlateTheme.FONT_SMALL);
+        axisCountdownLabel.setForeground(DarkSlateTheme.TEXT_MUTED);
+        buttons.add(javax.swing.Box.createHorizontalStrut(8));
+        buttons.add(axisCountdownLabel);
+        startAxisCountdownTimer();
 
         chartPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         chartCard.add(buttons);
@@ -341,11 +389,37 @@ public class StatsPanel extends JPanel {
 
         if (lastSnapshot == null) return;
         if (activeSeriesMode == 1) {
-            chartPanel.setSeries("DPS (auto-click)", lastSnapshot.dpsSeries);
+            if (!lastSnapshot.dpsBuckets.isEmpty()) {
+                chartPanel.setBucketSeries("DPS (auto + manual)", SparklineChartPanel.SeriesKind.DPS, lastSnapshot.dpsBuckets);
+            } else {
+                chartPanel.setSeries("DPS (auto + manual)", lastSnapshot.dpsSeries);
+            }
         } else if (activeSeriesMode == 2) {
-            chartPanel.setSeries("Sequencia de acertos", lastSnapshot.streakSeries);
+            if (!lastSnapshot.streakBuckets.isEmpty()) {
+                chartPanel.setBucketSeries("Sequencia de acertos", SparklineChartPanel.SeriesKind.STREAK, lastSnapshot.streakBuckets);
+            } else {
+                chartPanel.setSeries("Sequencia de acertos", lastSnapshot.streakSeries);
+            }
         } else {
-            chartPanel.setSeries("Moedas acumuladas", lastSnapshot.coinsSeries);
+            if (!lastSnapshot.coinsBuckets.isEmpty()) {
+                chartPanel.setBucketSeries("Moedas acumuladas", SparklineChartPanel.SeriesKind.COINS, lastSnapshot.coinsBuckets);
+            } else {
+                chartPanel.setSeries("Moedas acumuladas", lastSnapshot.coinsSeries);
+            }
         }
+    }
+
+    private void startAxisCountdownTimer() {
+        if (axisScaleTimer != null) return;
+        axisScaleTimer = new javax.swing.Timer(1000, e -> {
+            if (!isShowing()) return;
+            axisCountdownSeconds--;
+            if (axisCountdownSeconds <= 0) {
+                axisCountdownSeconds = 30;
+                chartPanel.recalculateScale();
+            }
+            axisCountdownLabel.setText("Atualizacao do grafico: " + axisCountdownSeconds + "s");
+        });
+        axisScaleTimer.start();
     }
 }

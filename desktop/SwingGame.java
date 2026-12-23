@@ -80,6 +80,9 @@ public class SwingGame {
     private final java.util.List<Double> coinsSeries = new java.util.ArrayList<>();
     private final java.util.List<Double> dpsSeries = new java.util.ArrayList<>();
     private final java.util.List<Double> streakSeries = new java.util.ArrayList<>();
+    private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> coinsBucketHistory = new java.util.ArrayList<>();
+    private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> dpsBucketHistory = new java.util.ArrayList<>();
+    private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> streakBucketHistory = new java.util.ArrayList<>();
     private long lastHistorySampleMs = 0L;
     private final long sessionStartMs = System.currentTimeMillis();
     private double peakCoinsHeldStat = 0.0;
@@ -1540,12 +1543,42 @@ public class SwingGame {
 
     private void pushStatsHistorySample(double currentCoins, double currentDps, int currentHitStreak) {
         long now = System.currentTimeMillis();
-        if (coinsSeries.isEmpty() || now - lastHistorySampleMs >= 1000L) {
+        if (coinsBucketHistory.isEmpty() || now - lastHistorySampleMs >= 1000L) {
             lastHistorySampleMs = now;
-            appendCapped(coinsSeries, currentCoins, 60);
-            appendCapped(dpsSeries, currentDps, 60);
-            appendCapped(streakSeries, (double) currentHitStreak, 60);
+            appendBucketPermanent(coinsBucketHistory, currentCoins, 1800);
+            appendBucketPermanent(dpsBucketHistory, currentDps, 1800);
+            appendBucketPermanent(streakBucketHistory, (double) currentHitStreak, 1800);
         }
+    }
+
+    private void appendBucketPermanent(
+            java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> list,
+            double value,
+            int softCap) {
+        list.add(desktop.ui.SparklineChartPanel.BucketPoint.ofSingle(value));
+        if (list.size() > softCap) {
+            compactBucketsPreservingPeaks(list);
+        }
+    }
+
+    private void compactBucketsPreservingPeaks(
+            java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> list) {
+        java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> compacted = new java.util.ArrayList<>(list.size() / 2 + 1);
+        for (int i = 0; i < list.size(); i += 2) {
+            desktop.ui.SparklineChartPanel.BucketPoint a = list.get(i);
+            if (i + 1 < list.size()) {
+                desktop.ui.SparklineChartPanel.BucketPoint b = list.get(i + 1);
+                compacted.add(new desktop.ui.SparklineChartPanel.BucketPoint(
+                        Math.min(a.min, b.min),
+                        Math.max(a.max, b.max),
+                        b.last
+                ));
+            } else {
+                compacted.add(a);
+            }
+        }
+        list.clear();
+        list.addAll(compacted);
     }
 
     private void appendCapped(java.util.List<Double> list, double value, int maxSize) {
@@ -1667,7 +1700,10 @@ public class SwingGame {
                 timelineText,
                 coinsSeries,
                 dpsSeries,
-                streakSeries
+                streakSeries,
+                coinsBucketHistory,
+                dpsBucketHistory,
+                streakBucketHistory
         ));
     }
 }
