@@ -45,6 +45,8 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 import javax.swing.JScrollBar;
 import javax.swing.JViewport;
+import javax.swing.JProgressBar;
+import javax.swing.plaf.basic.BasicProgressBarUI;
 
 public class SwingGame {
     private static final long MANUAL_DPS_WINDOW_MS = 5000L;
@@ -68,6 +70,9 @@ public class SwingGame {
     private final java.util.ArrayDeque<String> pendingLogQueue = new java.util.ArrayDeque<>();
     private javax.swing.Timer logFlushTimer;
     private String lastAutoPulseText = "AUTO: inativo";
+    private JLabel nextBuffLabel;
+    private JProgressBar nextBuffBar;
+    private JButton goToShopButton;
     private boolean manualLogSkipToggle = false;
     private JTextArea statsArea;
 
@@ -134,7 +139,20 @@ public class SwingGame {
         JPanel panel = new JPanel(new BorderLayout(12, 12));
         panel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
 
-        JPanel topBar = new JPanel(new GridLayout(1, 3, 10, 0));
+        JPanel topBar = new JPanel(new BorderLayout(12, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setColor(new Color(24, 24, 32));
+                g2.fillRect(0, 0, getWidth(), getHeight());
+                g2.setColor(new Color(90, 90, 112));
+                g2.drawLine(0, getHeight() - 1, getWidth(), getHeight() - 1);
+                g2.dispose();
+                super.paintComponent(g);
+            }
+        };
+        topBar.setOpaque(false);
+        topBar.setBorder(BorderFactory.createEmptyBorder(6, 10, 6, 10));
         areaLabel = new JLabel("", SwingConstants.LEFT);
         coinsLabel = new JLabel("", SwingConstants.CENTER);
         luckLabel = new JLabel("", SwingConstants.RIGHT);
@@ -144,9 +162,28 @@ public class SwingGame {
         coinsLabel.setFont(hudFont);
         luckLabel.setFont(hudFont);
 
-        topBar.add(areaLabel);
-        topBar.add(coinsLabel);
-        topBar.add(luckLabel);
+        areaLabel.setForeground(new Color(230, 232, 242));
+        coinsLabel.setForeground(new Color(245, 200, 76));
+        luckLabel.setForeground(new Color(230, 232, 242));
+
+        JPanel leftTop = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 0, 2));
+        leftTop.setOpaque(false);
+        leftTop.add(areaLabel);
+
+        JPanel centerTop = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 0, 2));
+        centerTop.setOpaque(false);
+        centerTop.add(coinsLabel);
+
+        JPanel luckColumn = new JPanel();
+        luckColumn.setLayout(new javax.swing.BoxLayout(luckColumn, javax.swing.BoxLayout.Y_AXIS));
+        luckColumn.setOpaque(false);
+        luckLabel.setAlignmentX(java.awt.Component.RIGHT_ALIGNMENT);
+        luckColumn.add(luckLabel);
+
+        topBar.add(leftTop, BorderLayout.WEST);
+        topBar.add(centerTop, BorderLayout.CENTER);
+        topBar.add(luckColumn, BorderLayout.EAST);
+
         panel.add(topBar, BorderLayout.NORTH);
 
         JPanel center = new JPanel();
@@ -191,29 +228,13 @@ public class SwingGame {
             }
         });
 
-        JButton clearLogBtn = new JButton("Limpar log") {
-            @Override
-            protected void paintComponent(Graphics g) {
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setColor(new Color(45, 45, 56));
-                g2.fillRect(0, 0, getWidth(), getHeight());
-                g2.dispose();
-                super.paintComponent(g);
-            }
-        };
-        clearLogBtn.setFocusPainted(false);
-        clearLogBtn.setContentAreaFilled(false);
-        clearLogBtn.setOpaque(true);
-        clearLogBtn.setFont(new Font("SansSerif", Font.BOLD, 11));
-        clearLogBtn.setForeground(new Color(220, 220, 235));
-        clearLogBtn.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(95, 95, 112), 1),
-                BorderFactory.createEmptyBorder(3, 10, 3, 10)));
+        JButton clearLogBtn = new JButton("Limpar log");
+        styleGhostButton(clearLogBtn, new Color(95, 95, 115), new Color(230, 232, 242));
         clearLogBtn.addActionListener(e -> logArea.setText(""));
 
         JLabel logTitle = new JLabel("Registro de cliques");
         logTitle.setFont(new Font("SansSerif", Font.BOLD, 12));
-        logTitle.setForeground(new Color(245, 215, 115));
+        logTitle.setForeground(new Color(245, 200, 76));
 
         autoPulseLabel = new JLabel(lastAutoPulseText);
         autoPulseLabel.setFont(new Font("Monospaced", Font.BOLD, 11));
@@ -250,6 +271,57 @@ public class SwingGame {
         logHeader.add(logLeft, BorderLayout.WEST);
         logHeader.add(logActions, BorderLayout.EAST);
 
+        nextBuffLabel = new JLabel("<html>Sugestao:<br>calculando...</html>");
+        nextBuffLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        nextBuffLabel.setForeground(new Color(230, 232, 242));
+
+        nextBuffBar = new JProgressBar(0, 100);
+        nextBuffBar.setValue(0);
+        nextBuffBar.setStringPainted(false);
+        nextBuffBar.setBackground(new Color(24, 24, 32));
+        nextBuffBar.setForeground(new Color(212, 165, 40));
+        nextBuffBar.setBorder(BorderFactory.createLineBorder(new Color(90, 90, 112), 1));
+        nextBuffBar.setPreferredSize(new Dimension(105, 8));
+        nextBuffBar.setMaximumSize(new Dimension(115, 8));
+        nextBuffBar.setUI(new BasicProgressBarUI() {
+            @Override
+            protected Color getSelectionBackground() { return new Color(24, 24, 32); }
+            @Override
+            protected Color getSelectionForeground() { return new Color(245, 200, 76); }
+        });
+
+        if (nextBuffLabel == null) {
+            nextBuffLabel = new JLabel("<html>Sugestao:<br>calculando...</html>");
+            nextBuffLabel.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            nextBuffLabel.setForeground(new Color(230, 232, 242));
+        }
+        if (nextBuffBar == null) {
+            nextBuffBar = new JProgressBar(0, 100);
+            nextBuffBar.setPreferredSize(new Dimension(105, 8));
+            nextBuffBar.setMaximumSize(new Dimension(115, 8));
+            nextBuffBar.setBorder(BorderFactory.createLineBorder(new Color(90, 90, 112), 1));
+        }
+        if (goToShopButton == null) {
+            goToShopButton = new JButton("Ir pra loja");
+            styleGhostButton(goToShopButton, new Color(95, 95, 115), new Color(230, 232, 242));
+            goToShopButton.setPreferredSize(new Dimension(92, 24));
+        goToShopButton.addActionListener(e -> openShopTabFromGoal());
+        }
+        JPanel nextBuffBottom = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 6, 0));
+        nextBuffBottom.setOpaque(false);
+        if (nextBuffBar != null) nextBuffBottom.add(nextBuffBar);
+        if (goToShopButton != null) nextBuffBottom.add(goToShopButton);
+
+        JPanel nextBuffPanel = new JPanel(new BorderLayout(0, 3));
+        nextBuffPanel.setOpaque(false); nextBuffPanel.setBackground(new Color(24, 24, 32));
+        nextBuffPanel.setBorder(BorderFactory.createEmptyBorder(2, 4, 2, 4));
+        if (nextBuffLabel != null) nextBuffPanel.add(nextBuffLabel, BorderLayout.NORTH);
+        nextBuffPanel.add(nextBuffBottom, BorderLayout.SOUTH);
+        if (nextBuffPanel != null) {
+            nextBuffPanel.setAlignmentX(java.awt.Component.RIGHT_ALIGNMENT);
+            luckColumn.add(javax.swing.Box.createVerticalStrut(3));
+            luckColumn.add(nextBuffPanel);
+        }
         JPanel logContainer = new JPanel(new BorderLayout());
         logContainer.setOpaque(false);
         logContainer.add(logHeader, BorderLayout.NORTH);
@@ -271,7 +343,7 @@ public class SwingGame {
 
         shopCoinsLabel = new JLabel("", SwingConstants.LEFT);
         shopCoinsLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        shopCoinsLabel.setForeground(new Color(245, 215, 115));
+        shopCoinsLabel.setForeground(new Color(245, 200, 76));
 
         togglePreviousAreasButton = new JButton("Mostrar lojas anteriores");
         togglePreviousAreasButton.setFocusPainted(false);
@@ -317,7 +389,7 @@ public class SwingGame {
                             TitledBorder.LEFT,
                             TitledBorder.TOP,
                             new Font("SansSerif", Font.BOLD, 13),
-                            new Color(245, 215, 115)),
+                            new Color(245, 200, 76)),
                     BorderFactory.createEmptyBorder(10, 10, 12, 10)));
 
             TierDefinition unlockTier = null;
@@ -505,7 +577,7 @@ public class SwingGame {
                     "Area " + areaOrder + " bloqueada, desbloqueie comprando \"" + unlockerName + "\".",
                     SwingConstants.CENTER);
             lockedMsg.setFont(new Font("SansSerif", Font.BOLD, 14));
-            lockedMsg.setForeground(new Color(195, 195, 210));
+            lockedMsg.setForeground(new Color(220, 224, 236));
             lockedBox.add(lockedMsg, BorderLayout.CENTER);
 
             JPanel areaBody = new JPanel(new BorderLayout());
@@ -683,9 +755,213 @@ public class SwingGame {
         return engine.getEstimatedDps() + getManualDps();
     }
 
+    private void attachNextBuffUnderLuck(java.awt.Component anchor) {
+        // Mantido seguro: nao remove luckLabel para evitar que o bloco suma em layouts mistos
+        if (nextBuffLabel != null && nextBuffBar != null && goToShopButton != null) {
+            nextBuffLabel.setVisible(true);
+            nextBuffBar.setVisible(true);
+            goToShopButton.setVisible(true);
+        }
+    }
+
+    private JLabel findLuckLabel(java.awt.Component comp) {
+        if (comp instanceof JLabel) {
+            String t = ((JLabel) comp).getText();
+            if (t != null && t.toLowerCase(java.util.Locale.ROOT).contains("sorte")) {
+                return (JLabel) comp;
+            }
+        }
+        if (comp instanceof java.awt.Container) {
+            for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
+                JLabel found = findLuckLabel(child);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+    private void applyDarkSlateToGameTab(java.awt.Component anchor) {
+        Color slateBg = new Color(24, 24, 32);
+        Color textLight = new Color(220, 224, 236);
+        java.awt.Container cur = anchor.getParent();
+        int depth = 0;
+        while (cur != null && depth < 5) {
+            if (cur instanceof JPanel) {
+                JPanel p = (JPanel) cur;
+                p.setOpaque(true);
+                p.setBackground(slateBg);
+            }
+            cur = cur.getParent();
+            depth++;
+        }
+        if (anchor.getParent() != null) {
+            tintLabelsDarkSlate(anchor.getParent().getParent(), slateBg, textLight);
+        }
+    }
+
+    private void tintLabelsDarkSlate(java.awt.Component comp, Color bg, Color fg) {
+        if (comp == null || comp == logArea) return;
+        if (comp instanceof JLabel) {
+            JLabel lbl = (JLabel) comp;
+            if (lbl != nextBuffLabel && lbl != autoPulseLabel) {
+                lbl.setForeground(fg);
+            }
+        }
+        if (comp instanceof java.awt.Container) {
+            for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
+                if (child instanceof JPanel && child != logArea.getParent()) {
+                    ((JPanel) child).setOpaque(true);
+                    child.setBackground(bg);
+                }
+                tintLabelsDarkSlate(child, bg, fg);
+            }
+        }
+    }
+    private void styleGhostButton(JButton btn, Color borderColor, Color textColor) {
+        btn.setFocusPainted(false);
+        btn.setContentAreaFilled(false);
+        btn.setBorderPainted(false);
+        btn.setOpaque(false);
+        btn.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        btn.putClientProperty("ghostBorder", borderColor);
+        btn.putClientProperty("ghostText", textColor);
+        btn.setFont(new Font("SansSerif", Font.BOLD, 11));
+        btn.setMargin(new java.awt.Insets(3, 9, 3, 9));
+        btn.setUI(new javax.swing.plaf.basic.BasicButtonUI() {
+            @Override
+            public void paint(Graphics g, javax.swing.JComponent c) {
+                JButton b = (JButton) c;
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                Color bCol = b.getClientProperty("ghostBorder") instanceof Color
+                        ? (Color) b.getClientProperty("ghostBorder")
+                        : new Color(90, 90, 112);
+                Color tCol = b.getClientProperty("ghostText") instanceof Color
+                        ? (Color) b.getClientProperty("ghostText")
+                        : new Color(230, 232, 242);
+                int w = b.getWidth();
+                int h = b.getHeight();
+                if (b.getModel().isRollover()) {
+                    g2.setColor(new Color(tCol.getRed(), tCol.getGreen(), tCol.getBlue(), 26));
+                    g2.fillRoundRect(0, 0, w - 1, h - 1, 6, 6);
+                }
+                g2.setColor(bCol);
+                g2.drawRoundRect(0, 0, w - 1, h - 1, 6, 6);
+                g2.setFont(b.getFont());
+                java.awt.FontMetrics fm = g2.getFontMetrics();
+                String txt = b.getText() != null ? b.getText() : "";
+                int tx = Math.max(6, (w - fm.stringWidth(txt)) / 2);
+                int ty = (h - fm.getHeight()) / 2 + fm.getAscent();
+                g2.setColor(tCol);
+                g2.drawString(txt, tx, ty);
+                g2.dispose();
+            }
+        });
+    }
+    private void openShopTabFromGoal() {
+        java.awt.Window win = javax.swing.SwingUtilities.getWindowAncestor(logArea != null ? logArea : goToShopButton);
+        if (win != null) {
+            selectTabbedPaneByTitle(win, "loja");
+        }
+        refreshAll();
+    }
+
+    private boolean selectTabbedPaneByTitle(java.awt.Component comp, String keyword) {
+        if (comp instanceof JTabbedPane) {
+            JTabbedPane tabs = (JTabbedPane) comp;
+            for (int i = 0; i < tabs.getTabCount(); i++) {
+                String title = tabs.getTitleAt(i);
+                if (title != null && title.toLowerCase(java.util.Locale.ROOT).contains(keyword)) {
+                    tabs.setSelectedIndex(i);
+                    return true;
+                }
+            }
+        }
+        if (comp instanceof java.awt.Container) {
+            for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
+                if (selectTabbedPaneByTitle(child, keyword)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    private void updateNextBuffGoal() {
+        if (nextBuffLabel == null || nextBuffBar == null) {
+            return;
+        }
+        GameState s = engine.getState();
+        int unlockedArea = s.getUnlockedAreaOrder();
+        long coins = s.getCoins();
+
+        String bestName = null;
+        long bestCost = Long.MAX_VALUE;
+
+        for (TierDefinition tier : engine.getCatalog()) {
+            if (s.hasTier(tier.getId())) continue;
+            if (tier.getAreaOrder() > unlockedArea) continue;
+            if ("ghost_prince_1".equals(tier.getId()) || "ghost_prince_2".equals(tier.getId())) continue;
+            long cost = tier.getCost();
+            if (cost > 0 && cost < bestCost) {
+                bestCost = cost;
+                bestName = tier.getName();
+            }
+        }
+
+        if (!engine.isCoinPowerMaxed() && !engine.isCoinPowerMaxedForArea()) {
+            long cpCost = engine.getNextCoinPowerCost();
+            if (cpCost > 0 && cpCost < bestCost) {
+                bestCost = cpCost;
+                bestName = "Peso do Clique (Nv. " + (engine.getCoinPowerLevel() + 1) + ")";
+            }
+        }
+
+        if (unlockedArea >= 2 && s.hasTier("ghost_hand")
+                && engine.getAutoClickUpgradeLevel() < engine.getMaxAutoClickUpgradeLevel()) {
+            long pCost = engine.getNextAutoClickUpgradeCost();
+            if (pCost > 0 && pCost < bestCost) {
+                bestCost = pCost;
+                bestName = "Principe fantasma (Nv. " + (engine.getAutoClickUpgradeLevel() + 1) + ")";
+            }
+        }
+
+        if (bestName == null) {
+            nextBuffLabel.setText("Buffs da area completos");
+            nextBuffLabel.setForeground(new Color(123, 237, 159));
+            nextBuffBar.setValue(100);
+            nextBuffBar.setForeground(new Color(65, 175, 100));
+            if (goToShopButton != null) {
+                goToShopButton.putClientProperty("bgColor", new Color(34, 72, 46));
+                goToShopButton.setForeground(new Color(185, 245, 200));
+                goToShopButton.repaint();
+            }
+            return;
+        }
+
+        int pct = (int) Math.min(100L, Math.round((coins * 100.0) / bestCost));
+        boolean ready = coins >= bestCost;
+        nextBuffLabel.setText(ready ? "<html>Sugestao: " + bestName + "<br>ja cabe no bolso (" + bestCost + ")</html>" : "<html>Sugestao: " + bestName + "<br>~ " + bestCost + " moedas (" + coins + "/" + bestCost + ")</html>");
+        nextBuffLabel.setForeground(ready ? new Color(123, 237, 159) : new Color(220, 224, 236));
+        nextBuffBar.setValue(pct);
+        nextBuffBar.setForeground(ready ? new Color(65, 175, 100) : new Color(212, 165, 40));
+        nextBuffBar.setToolTipText(coins + " / " + bestCost + " moedas (" + pct + "%)");
+
+        if (goToShopButton != null) {
+            if (ready) {
+                goToShopButton.putClientProperty("ghostBorder", new Color(95, 95, 115));
+                goToShopButton.putClientProperty("ghostText", new Color(230, 232, 242));
+                goToShopButton.setForeground(new Color(20, 18, 12));
+            } else {
+                goToShopButton.putClientProperty("ghostBorder", new Color(95, 95, 115));
+                goToShopButton.putClientProperty("ghostText", new Color(230, 232, 242));
+                goToShopButton.setForeground(new Color(235, 220, 165));
+            }
+            goToShopButton.repaint();
+        }
+    }
     private void updateCoinsLabel() {
         coinsLabel.setText(String.format("Moedas: %d | DPS: %.2f/s", engine.getState().getCoins(), getCombinedDps()));
         if (shopCoinsLabel != null) { shopCoinsLabel.setText(String.format("Moedas disponiveis: %d | DPS: %.2f/s", engine.getState().getCoins(), getCombinedDps())); }
+        updateNextBuffGoal();
     }
 
     private void setupTimers() {
@@ -727,6 +1003,12 @@ public class SwingGame {
         hudTimer = new Timer(250, e -> updateCoinsLabel());
         logFlushTimer = new javax.swing.Timer(100, e -> flushPendingLogs());
         logFlushTimer.start();
+        if (nextBuffLabel != null) {
+            javax.swing.SwingUtilities.invokeLater(() -> attachNextBuffUnderLuck(nextBuffLabel));
+        }
+        if (logArea != null) {
+            javax.swing.SwingUtilities.invokeLater(() -> applyDarkSlateToGameTab(logArea));
+        }
         hudTimer.start();
     }
     private void syncAutoClickTimerDelay() {
