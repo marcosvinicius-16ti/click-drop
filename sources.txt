@@ -1,0 +1,6 @@
+D:\click-drop\desktop\ConsoleGame.java
+D:\click-drop\desktop\Main.java
+D:\click-drop\desktop\SwingGame.java
+D:\click-drop\desktop\ui\DarkSlateTheme.java
+D:\click-drop\desktop\ui\SparklineChartPanel.java
+D:\click-drop\desktop\ui\StatsPanel.java

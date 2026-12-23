@@ -1,5 +1,7 @@
 package desktop;
 
+import desktop.ui.DarkSlateTheme;
+import desktop.ui.StatsPanel;
 import core.engine.GameEngine;
 import core.model.AchievementDefinition;
 import core.model.ClickResult;
@@ -73,7 +75,24 @@ public class SwingGame {
     private JLabel nextBuffLabel;
     private JProgressBar nextBuffBar;
     private JButton goToShopButton;
-    private boolean manualLogSkipToggle = false;
+    
+    private StatsPanel statsPanel;
+    private final java.util.List<Double> coinsSeries = new java.util.ArrayList<>();
+    private final java.util.List<Double> dpsSeries = new java.util.ArrayList<>();
+    private final java.util.List<Double> streakSeries = new java.util.ArrayList<>();
+    private long lastHistorySampleMs = 0L;
+    private final long sessionStartMs = System.currentTimeMillis();
+    private double peakCoinsHeldStat = 0.0;
+    private double peakDpsStat = 0.0;
+    private double bestSingleClickStat = 0.0;
+    private int bestHitStreakStat = 0;
+    private int bestMissStreakStat = 0;
+    private final java.util.List<String> timelineEvents = new java.util.ArrayList<>();
+    private final java.util.Set<String> seenPurchasedTiers = new java.util.HashSet<>();
+    private final java.util.Set<String> seenUnlockedAchievements = new java.util.HashSet<>();
+    private final java.util.Set<String> seenClaimedAchievements = new java.util.HashSet<>();
+    private String lastTimelineAreaName = null;
+    private int lastLoggedHitMilestone = 0;private boolean manualLogSkipToggle = false;
     private JTextArea statsArea;
 
     private JLabel coinPowerTitleLabel;
@@ -107,7 +126,8 @@ public class SwingGame {
     private final Map<String, JButton> shopButtonByTierId = new java.util.HashMap<>();
     private final Deque<long[]> recentManualGains = new ArrayDeque<>();
     private Timer autoClickTimer;
-    private Timer hudTimer;
+    
+    private Timer statsUiTimer;private Timer hudTimer;
 
     public SwingGame(GameEngine engine) {
         this.engine = engine;
@@ -130,6 +150,7 @@ public class SwingGame {
         frame.setContentPane(tabs);
         syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
         setupTimers();
 
         frame.setVisible(true);
@@ -727,16 +748,11 @@ public class SwingGame {
         return panel;
     }
 
-    private JPanel buildStatsTab() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
-
-        statsArea = new JTextArea();
-        statsArea.setEditable(false);
-        statsArea.setFont(new Font("Monospaced", Font.PLAIN, 14));
-
-        panel.add(new JScrollPane(statsArea), BorderLayout.CENTER);
-        return panel;
+        private JPanel buildStatsTab() {
+        if (statsPanel == null) {
+            statsPanel = new StatsPanel();
+        }
+        return statsPanel;
     }
 
     private double getManualDps() {
@@ -817,45 +833,7 @@ public class SwingGame {
         }
     }
     private void styleGhostButton(JButton btn, Color borderColor, Color textColor) {
-        btn.setFocusPainted(false);
-        btn.setContentAreaFilled(false);
-        btn.setBorderPainted(false);
-        btn.setOpaque(false);
-        btn.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-        btn.putClientProperty("ghostBorder", borderColor);
-        btn.putClientProperty("ghostText", textColor);
-        btn.setFont(new Font("SansSerif", Font.BOLD, 11));
-        btn.setMargin(new java.awt.Insets(3, 9, 3, 9));
-        btn.setUI(new javax.swing.plaf.basic.BasicButtonUI() {
-            @Override
-            public void paint(Graphics g, javax.swing.JComponent c) {
-                JButton b = (JButton) c;
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
-                Color bCol = b.getClientProperty("ghostBorder") instanceof Color
-                        ? (Color) b.getClientProperty("ghostBorder")
-                        : new Color(90, 90, 112);
-                Color tCol = b.getClientProperty("ghostText") instanceof Color
-                        ? (Color) b.getClientProperty("ghostText")
-                        : new Color(230, 232, 242);
-                int w = b.getWidth();
-                int h = b.getHeight();
-                if (b.getModel().isRollover()) {
-                    g2.setColor(new Color(tCol.getRed(), tCol.getGreen(), tCol.getBlue(), 26));
-                    g2.fillRoundRect(0, 0, w - 1, h - 1, 6, 6);
-                }
-                g2.setColor(bCol);
-                g2.drawRoundRect(0, 0, w - 1, h - 1, 6, 6);
-                g2.setFont(b.getFont());
-                java.awt.FontMetrics fm = g2.getFontMetrics();
-                String txt = b.getText() != null ? b.getText() : "";
-                int tx = Math.max(6, (w - fm.stringWidth(txt)) / 2);
-                int ty = (h - fm.getHeight()) / 2 + fm.getAscent();
-                g2.setColor(tCol);
-                g2.drawString(txt, tx, ty);
-                g2.dispose();
-            }
-        });
+        DarkSlateTheme.styleGhostButton(btn, borderColor, textColor);
     }
     private void openShopTabFromGoal() {
         java.awt.Window win = javax.swing.SwingUtilities.getWindowAncestor(logArea != null ? logArea : goToShopButton);
@@ -996,6 +974,7 @@ public class SwingGame {
                 logNewClaimableAchievements();
                 syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
             }
         });
         autoClickTimer.start();
@@ -1011,6 +990,16 @@ public class SwingGame {
         }
         hudTimer.start();
     }
+    private void startStatsUiTimer() {
+        if (statsUiTimer != null) return;
+        statsUiTimer = new Timer(1000, e -> {
+            if (statsPanel != null && statsPanel.isShowing()) {
+                refreshAll();
+            }
+        });
+        statsUiTimer.start();
+    }
+
     private void syncAutoClickTimerDelay() {
         if (autoClickTimer == null || !engine.hasAutoClicker()) {
             return;
@@ -1051,6 +1040,7 @@ public class SwingGame {
         logNewClaimableAchievements();
         syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
     }
 
     private void handleBuyPrinceUpgrade() {
@@ -1066,6 +1056,7 @@ public class SwingGame {
         }
         syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
     }
 
     private boolean sHasGhostHand() {
@@ -1082,6 +1073,7 @@ public class SwingGame {
         }
         syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
     }
 
     private void handleBuyTier(TierDefinition tier) {
@@ -1097,6 +1089,7 @@ public class SwingGame {
         }
         syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
     }
 
     private void handleClaimSelectedAchievement() {
@@ -1113,6 +1106,7 @@ public class SwingGame {
             logNewClaimableAchievements();
             syncAutoClickTimerDelay();
         refreshAll();
+        startStatsUiTimer();
         }
     }
 
@@ -1452,49 +1446,39 @@ public class SwingGame {
         refreshAchievementsGrid();
 
         double hitRate = s.getTotalClicks() > 0 ? (s.getTotalHits() * 100.0 / s.getTotalClicks()) : 0.0;
-        statsArea.setText(String.format(
-                "Area maxima liberada : %d%n" +
-                "Sorte atual          : %s%n" +
-                "Peso do clique       : Nv. %d/%d (base: %d moedas/acerto)%n" +
-                "Conquistas resgatadas : %d / %d (+%.0f%% sorte)%n" +
-                "Para resgatar        : %d%n" +
-                "DPS estimado         : %.2f/s%n" +
-                "Moedas atuais        : %d%n" +
-                "Total ganho          : %d%n" +
-                "Total gasto          : %d%n" +
-                "Cliques totais       : %d (manual: %d | auto: %d)%n" +
-                "Acertos              : %d (%.1f%%)%n" +
-                "Falhas               : %d%n" +
-                "Criticos armados     : %d%n" +
-                "Maior seq. acertos   : %d%n" +
-                "Maior seq. falhas    : %d%n" +
-                "Tiers comprados      : %d / %d%n",
-                s.getUnlockedAreaOrder(),
-                engine.getLuckLabel(),
-                lvl,
-                globalMaxLvl,
-                currentBase,
-                s.getClaimedAchievements().size(),
-                engine.getAchievements().size(),
-                engine.getAchievementHitChanceBonus() * 100.0,
-                engine.getClaimableAchievementsCount(),
-                getCombinedDps(),
-                s.getCoins(),
-                s.getLifetimeCoinsEarned(),
-                s.getTotalCoinsSpent(),
-                s.getTotalClicks(),
-                s.getTotalManualClicks(),
-                s.getTotalAutoClicks(),
-                s.getTotalHits(),
-                hitRate,
-                s.getTotalMisses(),
-                s.getTotalCrits(),
-                s.getLongestHitStreak(),
-                s.getLongestMissStreak(),
-                s.getPurchasedTiers().size(),
-                catalog.size()
-        ));
-    }
+        // statsArea substituido por statsPanel
+    
+        GameState statsState = engine.getState();
+        java.util.List<TierDefinition> statsCatalog = engine.getCatalog();
+        int buffsBoughtCount = (statsState != null && statsState.getPurchasedTiers() != null)
+                ? statsState.getPurchasedTiers().size() : 0;
+        int buffsTotalCount = statsCatalog != null ? statsCatalog.size() : 0;
+        int achUnlockedCount = (statsState != null && statsState.getUnlockedAchievements() != null)
+                ? statsState.getUnlockedAchievements().size() : 0;
+        int achTotalCount = engine.getAchievements() != null ? engine.getAchievements().size() : 0;
+        double totalEarnedVal = statsState != null ? (double) statsState.getLifetimeCoinsEarned() : 0.0;
+        double currentCoinsVal = statsState != null ? (double) statsState.getCoins() : 0.0;
+        double currentClickVal = (double) engine.getCurrentBaseReward();
+        double dpsVal = engine.getEstimatedDps() + getManualDps();
+        String areaNameVal = engine.getCurrentAreaName();
+        String formattedTimeline = buildFormattedTimeline(statsState, areaNameVal);
+
+        refreshStatsPanelSafe(
+                areaNameVal,
+                totalEarnedVal,
+                currentCoinsVal,
+                currentClickVal,
+                dpsVal,
+                statsState != null ? statsState.getTotalClicks() : 0L,
+                statsState != null ? statsState.getCurrentHitStreak() : 0,
+                statsState != null ? statsState.getCurrentMissStreak() : 0,
+                currentClickVal,
+                achUnlockedCount,
+                achTotalCount,
+                buffsBoughtCount,
+                buffsTotalCount,
+                formattedTimeline
+        );}
 
     private static final class AchievementTabIcon implements Icon {
         private final String text;
@@ -1552,5 +1536,138 @@ public class SwingGame {
             }
         }
         return "Um passo a frente";
+    }
+
+    private void pushStatsHistorySample(double currentCoins, double currentDps, int currentHitStreak) {
+        long now = System.currentTimeMillis();
+        if (coinsSeries.isEmpty() || now - lastHistorySampleMs >= 1000L) {
+            lastHistorySampleMs = now;
+            appendCapped(coinsSeries, currentCoins, 60);
+            appendCapped(dpsSeries, currentDps, 60);
+            appendCapped(streakSeries, (double) currentHitStreak, 60);
+        }
+    }
+
+    private void appendCapped(java.util.List<Double> list, double value, int maxSize) {
+        list.add(value);
+        while (list.size() > maxSize) {
+            list.remove(0);
+        }
+    }
+
+    private String formatSessionPlayTime() {
+        long sec = Math.max(0L, (System.currentTimeMillis() - sessionStartMs) / 1000L);
+        long h = sec / 3600L;
+        long m = (sec % 3600L) / 60L;
+        long s = sec % 60L;
+        return h > 0 ? String.format("%dh %02dm", h, m) : String.format("%02d:%02d", m, s);
+    }
+    private void recordTimelineEvent(String message) {
+        if (message == null || message.isBlank()) return;
+        String stamp = formatSessionPlayTime();
+        String entry = "[" + stamp + "] " + message;
+        if (!timelineEvents.isEmpty() && timelineEvents.get(0).endsWith("] " + message)) {
+            return;
+        }
+        timelineEvents.add(0, entry);
+        while (timelineEvents.size() > 40) {
+            timelineEvents.remove(timelineEvents.size() - 1);
+        }
+    }
+
+    private String buildFormattedTimeline(GameState s, String areaName) {
+        if (s != null) {
+            if (lastTimelineAreaName == null) {
+                lastTimelineAreaName = areaName;
+                recordTimelineEvent("Inicio na area: " + areaName);
+            } else if (areaName != null && !areaName.equals(lastTimelineAreaName)) {
+                lastTimelineAreaName = areaName;
+                recordTimelineEvent("Desbloqueou/entrou na area: " + areaName);
+            }
+
+            if (s.getPurchasedTiers() != null) {
+                for (String tierId : s.getPurchasedTiers()) {
+                    if (seenPurchasedTiers.add(tierId)) {
+                        recordTimelineEvent("Comprou buff/tier: " + tierId);
+                    }
+                }
+            }
+
+            if (s.getUnlockedAchievements() != null) {
+                for (String achId : s.getUnlockedAchievements()) {
+                    if (seenUnlockedAchievements.add(achId)) {
+                        recordTimelineEvent("Conquista desbloqueada: " + achId);
+                    }
+                }
+            }
+
+            if (s.getClaimedAchievements() != null) {
+                for (String achId : s.getClaimedAchievements()) {
+                    if (seenClaimedAchievements.add(achId)) {
+                        recordTimelineEvent("Recompensa resgatada: " + achId);
+                    }
+                }
+            }
+
+            int longestHit = s.getLongestHitStreak();
+            int milestone = (longestHit / 10) * 10;
+            if (milestone >= 10 && milestone > lastLoggedHitMilestone) {
+                lastLoggedHitMilestone = milestone;
+                recordTimelineEvent("Recorde de sequencia de acertos: " + milestone + "+");
+            }
+        }
+
+        if (timelineEvents.isEmpty()) {
+            return "Nenhum marco registrado ainda.\nCompras, areas e conquistas aparecerao aqui.";
+        }
+        return String.join("\n", timelineEvents);
+    }
+
+
+    private void refreshStatsPanelSafe(
+            String areaName,
+            double totalCoinsEarned,
+            double currentCoinsHeld,
+            double clickValue,
+            double dps,
+            long totalClicks,
+            int hitStreak,
+            int missStreak,
+            double lastClickGain,
+            int achUnlocked,
+            int achTotal,
+            int buffsBought,
+            int buffsTotal,
+            String timelineText) {
+        if (statsPanel == null) return;
+        peakCoinsHeldStat = Math.max(peakCoinsHeldStat, currentCoinsHeld);
+        peakDpsStat = Math.max(peakDpsStat, dps);
+        bestSingleClickStat = Math.max(bestSingleClickStat, lastClickGain);
+        bestHitStreakStat = Math.max(bestHitStreakStat, Math.max(hitStreak, engine.getState().getLongestHitStreak()));
+        bestMissStreakStat = Math.max(bestMissStreakStat, Math.max(missStreak, engine.getState().getLongestMissStreak()));
+
+        pushStatsHistorySample(currentCoinsHeld, dps, hitStreak);
+
+        statsPanel.update(new StatsPanel.Snapshot(
+                areaName,
+                totalCoinsEarned,
+                clickValue,
+                dps,
+                formatSessionPlayTime(),
+                totalClicks,
+                achUnlocked,
+                achTotal,
+                buffsBought,
+                buffsTotal,
+                bestHitStreakStat,
+                bestMissStreakStat,
+                bestSingleClickStat,
+                peakCoinsHeldStat,
+                peakDpsStat,
+                timelineText,
+                coinsSeries,
+                dpsSeries,
+                streakSeries
+        ));
     }
 }
