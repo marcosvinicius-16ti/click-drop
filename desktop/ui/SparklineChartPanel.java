@@ -7,6 +7,9 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -17,15 +20,27 @@ public class SparklineChartPanel extends JPanel {
         public final double min;
         public final double max;
         public final double last;
+        public final long startSec;
+        public final long endSec;
 
         public BucketPoint(double min, double max, double last) {
+            this(min, max, last, -1L, -1L);
+        }
+
+        public BucketPoint(double min, double max, double last, long startSec, long endSec) {
             this.min = min;
             this.max = max;
             this.last = last;
+            this.startSec = startSec;
+            this.endSec = endSec;
         }
 
         public static BucketPoint ofSingle(double value) {
-            return new BucketPoint(value, value, value);
+            return new BucketPoint(value, value, value, -1L, -1L);
+        }
+
+        public static BucketPoint ofSingleAt(double value, long elapsedSec) {
+            return new BucketPoint(value, value, value, elapsedSec, elapsedSec);
         }
     }
 
@@ -46,16 +61,61 @@ public class SparklineChartPanel extends JPanel {
     private double lockedStep = 2.0;
     private int stablePadL = 48;
 
+    // Estado leve do hover
+    private int hoverX = -1;
+    private int hoverCol = -1;
+
     public SparklineChartPanel() {
         setOpaque(true);
         setBackground(DarkSlateTheme.BG_WINDOW);
         setPreferredSize(new Dimension(420, 175));
         setMaximumSize(new Dimension(Integer.MAX_VALUE, 200));
+
+        addMouseMotionListener(new MouseMotionAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                updateHover(e.getX());
+            }
+        });
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (hoverX != -1 || hoverCol != -1) {
+                    hoverX = -1;
+                    hoverCol = -1;
+                    repaint();
+                }
+            }
+        });
+    }
+
+    private void updateHover(int mx) {
+        int padL = Math.max(44, stablePadL);
+        int padR = 14;
+        int plotW = Math.max(1, getWidth() - padL - padR);
+        List<BucketPoint> view = getVisibleView();
+        if (view.size() < 2 || mx < padL || mx > padL + plotW) {
+            if (hoverCol != -1 || hoverX != -1) {
+                hoverCol = -1;
+                hoverX = -1;
+                repaint();
+            }
+            return;
+        }
+        int cols = Math.min(plotW, view.size());
+        int nextCol = (int) Math.round(((mx - padL) / (double) plotW) * (cols - 1));
+        nextCol = Math.max(0, Math.min(cols - 1, nextCol));
+        if (nextCol != hoverCol) {
+            hoverCol = nextCol;
+            hoverX = mx;
+            repaint();
+        }
     }
 
     public void setRecentScale(boolean recentScale) {
         if (this.recentScale != recentScale) {
             this.recentScale = recentScale;
+            hoverCol = -1;
             recalculateScale();
         } else {
             repaint();
@@ -153,7 +213,6 @@ public class SparklineChartPanel extends JPanel {
             int w = fm.stringWidth(formatAxisValue(val));
             if (w > maxTextW) maxTextW = w;
         }
-        // Degraus discretos para evitar que a largura do eixo Y "dance"
         int needed = maxTextW + 16;
         if (needed <= 44) stablePadL = 44;
         else if (needed <= 58) stablePadL = 58;
@@ -191,6 +250,21 @@ public class SparklineChartPanel extends JPanel {
         return Long.toString(Math.round(value));
     }
 
+    private String formatTooltipValue(double value) {
+        String base = formatAxisValue(value);
+        if (seriesKind == SeriesKind.DPS) return base + "/s";
+        return base;
+    }
+
+    private static String formatElapsed(long sec) {
+        if (sec < 0) return "--:--";
+        long h = sec / 3600L;
+        long m = (sec % 3600L) / 60L;
+        long s = sec % 60L;
+        if (h > 0) return String.format(java.util.Locale.US, "%d:%02d:%02d", h, m, s);
+        return String.format(java.util.Locale.US, "%02d:%02d", m, s);
+    }
+
     private static SeriesKind inferKind(String label) {
         if (label == null) return SeriesKind.COINS;
         String l = label.toLowerCase(java.util.Locale.ROOT);
@@ -223,7 +297,6 @@ public class SparklineChartPanel extends JPanel {
         int plotW = Math.max(1, w - padL - padR);
         int plotH = Math.max(1, h - padT - padB);
 
-        // Eixo Y fixo durante o ciclo de 30s + grade horizontal
         FontMetrics fm = g2.getFontMetrics();
         int ticks = 4;
         double span = Math.max(1e-9, lockedMax - lockedMin);
@@ -235,7 +308,6 @@ public class SparklineChartPanel extends JPanel {
             g2.setColor(new Color(90, 90, 112, i == 0 ? 110 : 65));
             g2.drawLine(padL, gy, w - padR, gy);
 
-            // Pequeno tick no eixo esquerdo
             g2.setColor(DarkSlateTheme.BORDER_SUBTLE);
             g2.drawLine(padL - 5, gy, padL, gy);
 
@@ -247,7 +319,6 @@ public class SparklineChartPanel extends JPanel {
             g2.drawString(label, Math.max(4, padL - 9 - textW), textY);
         }
 
-        // Linha vertical do eixo Y
         g2.setColor(DarkSlateTheme.BORDER_SUBTLE);
         g2.drawLine(padL, padT, padL, padT + plotH);
 
@@ -262,6 +333,10 @@ public class SparklineChartPanel extends JPanel {
         int cols = Math.min(plotW, view.size());
         int[] lineX = new int[cols];
         int[] lineY = new int[cols];
+        double[] colMaxArr = new double[cols];
+        double[] colLastArr = new double[cols];
+        long[] colStartArr = new long[cols];
+        long[] colEndArr = new long[cols];
         boolean overflowDetected = false;
 
         for (int col = 0; col < cols; col++) {
@@ -272,6 +347,8 @@ public class SparklineChartPanel extends JPanel {
             double colMin = Double.MAX_VALUE;
             double colMax = -Double.MAX_VALUE;
             double colLast = view.get(i1 - 1).last;
+            long cStart = view.get(i0).startSec;
+            long cEnd = view.get(i1 - 1).endSec;
 
             for (int i = i0; i < i1; i++) {
                 BucketPoint p = view.get(i);
@@ -280,9 +357,13 @@ public class SparklineChartPanel extends JPanel {
             }
             if (colMax > lockedMax) overflowDetected = true;
 
+            colMaxArr[col] = colMax;
+            colLastArr[col] = colLast;
+            colStartArr[col] = cStart;
+            colEndArr[col] = cEnd;
+
             int x = padL + (cols == 1 ? 0 : (int) Math.round(plotW * (col / (double) (cols - 1))));
 
-            // Permite ultrapassar o topo ate uma pequena folga (overflow), mantendo dentro do painel
             double clampedTop = Math.min(colMax, lockedMax + span * 0.16);
             double clampedBot = Math.max(colMin, lockedMin);
             double clampedLast = Math.min(colLast, lockedMax + span * 0.16);
@@ -304,7 +385,6 @@ public class SparklineChartPanel extends JPanel {
             lineY[col] = yLast;
         }
 
-        // Area sutil sob a curva
         java.awt.geom.Path2D.Float area = new java.awt.geom.Path2D.Float();
         area.moveTo(lineX[0], padT + plotH);
         for (int i = 0; i < cols; i++) area.lineTo(lineX[i], lineY[i]);
@@ -314,14 +394,64 @@ public class SparklineChartPanel extends JPanel {
         g2.setColor(new Color(245, 200, 76, 26));
         g2.fill(area);
 
-        // Traco principal
         g2.setStroke(new BasicStroke(2.0f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
         g2.setColor(DarkSlateTheme.ACCENT_GOLD);
         for (int i = 1; i < cols; i++) {
             g2.drawLine(lineX[i - 1], lineY[i - 1], lineX[i], lineY[i]);
         }
 
-        // Rodape discreto
+        // Hover guia + tooltip
+        if (hoverCol >= 0 && hoverCol < cols) {
+            int hx = lineX[hoverCol];
+            int hy = lineY[hoverCol];
+            double hLast = colLastArr[hoverCol];
+            double hMax = colMaxArr[hoverCol];
+            long sSec = colStartArr[hoverCol];
+            long eSec = colEndArr[hoverCol];
+
+            g2.setStroke(new BasicStroke(1.0f));
+            g2.setColor(new Color(245, 200, 76, 110));
+            g2.drawLine(hx, padT, hx, padT + plotH);
+
+            g2.setColor(DarkSlateTheme.BG_WINDOW);
+            g2.fillOval(hx - 5, hy - 5, 10, 10);
+            g2.setColor(DarkSlateTheme.ACCENT_GOLD);
+            g2.fillOval(hx - 3, hy - 3, 6, 6);
+
+            String line1 = formatTooltipValue(hLast);
+            if (hMax > hLast + 1e-6) {
+                line1 += "  (pico " + formatTooltipValue(hMax) + ")";
+            }
+            String timeStr;
+            if (sSec >= 0 && eSec > sSec) {
+                timeStr = formatElapsed(sSec) + " - " + formatElapsed(eSec);
+            } else if (eSec >= 0) {
+                timeStr = formatElapsed(eSec);
+            } else {
+                timeStr = "--:--";
+            }
+            String line2 = "Tempo: " + timeStr;
+
+            int boxW = Math.max(fm.stringWidth(line1), fm.stringWidth(line2)) + 16;
+            int boxH = fm.getHeight() * 2 + 10;
+            int bx = hx + 12;
+            if (bx + boxW > w - 8) bx = hx - boxW - 12;
+            if (bx < padL + 4) bx = padL + 4;
+            int by = hy - boxH - 8;
+            if (by < 6) by = hy + 12;
+            if (by + boxH > h - 8) by = h - boxH - 8;
+
+            g2.setColor(new Color(24, 26, 36, 235));
+            g2.fillRoundRect(bx, by, boxW, boxH, 6, 6);
+            g2.setColor(DarkSlateTheme.ACCENT_GOLD);
+            g2.drawRoundRect(bx, by, boxW, boxH, 6, 6);
+
+            g2.setColor(DarkSlateTheme.TEXT_PRIMARY);
+            g2.drawString(line1, bx + 8, by + 5 + fm.getAscent());
+            g2.setColor(DarkSlateTheme.TEXT_MUTED);
+            g2.drawString(line2, bx + 8, by + 5 + fm.getHeight() + fm.getAscent());
+        }
+
         g2.setFont(DarkSlateTheme.FONT_SMALL);
         g2.setColor(overflowDetected ? DarkSlateTheme.ACCENT_GOLD : DarkSlateTheme.TEXT_MUTED);
         String foot = overflowDetected

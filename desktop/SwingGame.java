@@ -1,5 +1,9 @@
 package desktop;
 
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.Cursor;
+import java.awt.Container;
 import desktop.ui.DarkSlateTheme;
 import desktop.ui.StatsPanel;
 import core.engine.GameEngine;
@@ -17,6 +21,7 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
@@ -84,6 +89,7 @@ public class SwingGame {
     private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> dpsBucketHistory = new java.util.ArrayList<>();
     private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> streakBucketHistory = new java.util.ArrayList<>();
     private long lastHistorySampleMs = 0L;
+    private final long statsSessionStartMs = System.currentTimeMillis();
     private final long sessionStartMs = System.currentTimeMillis();
     private double peakCoinsHeldStat = 0.0;
     private double peakDpsStat = 0.0;
@@ -1303,6 +1309,7 @@ public class SwingGame {
                 selectedAchievementId = a.getId();
                 updateAchievementDetailPanel(a);
             });
+            syncAchievementDoubleClick(tile, a.getId());
             achievementsGridPanel.add(tile);
         }
 
@@ -1545,17 +1552,19 @@ public class SwingGame {
         long now = System.currentTimeMillis();
         if (coinsBucketHistory.isEmpty() || now - lastHistorySampleMs >= 1000L) {
             lastHistorySampleMs = now;
-            appendBucketPermanent(coinsBucketHistory, currentCoins, 1800);
-            appendBucketPermanent(dpsBucketHistory, currentDps, 1800);
-            appendBucketPermanent(streakBucketHistory, (double) currentHitStreak, 1800);
+            long elapsedSec = Math.max(0L, (now - statsSessionStartMs) / 1000L);
+            appendBucketPermanent(coinsBucketHistory, currentCoins, elapsedSec, 1800);
+            appendBucketPermanent(dpsBucketHistory, currentDps, elapsedSec, 1800);
+            appendBucketPermanent(streakBucketHistory, (double) currentHitStreak, elapsedSec, 1800);
         }
     }
 
     private void appendBucketPermanent(
             java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> list,
             double value,
+            long elapsedSec,
             int softCap) {
-        list.add(desktop.ui.SparklineChartPanel.BucketPoint.ofSingle(value));
+        list.add(desktop.ui.SparklineChartPanel.BucketPoint.ofSingleAt(value, elapsedSec));
         if (list.size() > softCap) {
             compactBucketsPreservingPeaks(list);
         }
@@ -1571,7 +1580,9 @@ public class SwingGame {
                 compacted.add(new desktop.ui.SparklineChartPanel.BucketPoint(
                         Math.min(a.min, b.min),
                         Math.max(a.max, b.max),
-                        b.last
+                        b.last,
+                        a.startSec >= 0 ? a.startSec : b.startSec,
+                        b.endSec >= 0 ? b.endSec : a.endSec
                 ));
             } else {
                 compacted.add(a);
@@ -1705,5 +1716,68 @@ public class SwingGame {
                 dpsBucketHistory,
                 streakBucketHistory
         ));
+    }    private void attachAchievementDoubleClick(Component comp, String achievementId, JButton claimButton) {
+        if (comp == null || achievementId == null) return;
+        if (comp == claimButton || comp instanceof JButton) return;
+
+        comp.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
+                    tryClaimAchievementByDoubleClick(achievementId);
+                }
+            }
+        });
+
+        if (comp instanceof Container) {
+            Container container = (Container) comp;
+            for (Component child : container.getComponents()) {
+                attachAchievementDoubleClick(child, achievementId, claimButton);
+            }
+        }
+    }
+
+    private void tryClaimAchievementByDoubleClick(String achievementId) {
+        if (achievementId == null || engine == null) return;
+        if (!engine.isAchievementClaimable(achievementId)) return;
+        selectedAchievementId = achievementId;
+        handleClaimSelectedAchievement();
+    }
+
+    private void syncAchievementDoubleClick(Component tileComp, String achievementId) {
+        if (tileComp == null || achievementId == null || engine == null) return;
+        boolean canClaim = engine.isAchievementClaimable(achievementId);
+        Cursor targetCursor = canClaim
+                ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                : Cursor.getDefaultCursor();
+        tileComp.setCursor(targetCursor);
+
+        if (tileComp instanceof javax.swing.JComponent) {
+            javax.swing.JComponent jComp = (javax.swing.JComponent) tileComp;
+            if (jComp.getClientProperty("dblClickBound") == null) {
+                jComp.putClientProperty("dblClickBound", Boolean.TRUE);
+                tileComp.addMouseListener(new MouseAdapter() {
+                    @Override
+                    public void mouseClicked(MouseEvent e) {
+                        if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
+                            tryClaimAchievementByDoubleClick(achievementId);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    private void setCursorRecursive(Component comp, JButton claimButton, Cursor cursor) {
+        if (comp == null) return;
+        if (comp != claimButton) {
+            comp.setCursor(cursor);
+        }
+        if (comp instanceof Container) {
+            Container container = (Container) comp;
+            for (Component child : container.getComponents()) {
+                setCursorRecursive(child, claimButton, cursor);
+            }
+        }
     }
 }
