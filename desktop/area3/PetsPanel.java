@@ -111,10 +111,8 @@ public class PetsPanel extends JPanel {
     private final JLabel detailDescLabel = new JLabel("A cole\u00e7\u00e3o mostra o progresso do \u00e1lbum. Use os slots para equipar ou a mochila para forjar.");
     private final JLabel detailArtLabel = new JLabel();
     private final JButton openBagBtn = new JButton("Mochila / Forjar");
-    private final JButton detailStatusBtn = new JButton("Ver Status");
 
     private final Map<PetEggType, JCheckBox> muteBoxes = new LinkedHashMap<>();
-    private final Map<String, JButton> filterButtons = new LinkedHashMap<>();
     private final JPanel eggsGrid = new JPanel(new GridLayout(1, 3, 10, 0));
     private final JPanel collectionGrid = new JPanel(new GridLayout(0, 4, 8, 8));
     private final JPanel slotsPanel = new JPanel(new GridLayout(1, MAX_EQUIP_SLOTS, 10, 0));
@@ -383,18 +381,9 @@ public class PetsPanel extends JPanel {
                 btn.setBackground(CARD_BG);
                 btn.setForeground(TEXT_MUTED);
             }
-                        filterButtons.put(f[0], btn);
             btn.addActionListener(e -> {
                 selectedRarityFilter = f[0];
-                updateFilterButtonStyles();
                 refreshUI();
-                java.awt.Container sp = SwingUtilities.getAncestorOfClass(JScrollPane.class, collectionGrid);
-                if (sp != null) {
-                    sp.revalidate();
-                    sp.repaint();
-                }
-                collectionGrid.revalidate();
-                collectionGrid.repaint();
             });
             filters.add(btn);
         }
@@ -474,24 +463,9 @@ public class PetsPanel extends JPanel {
         openBagBtn.setFocusPainted(false);
         openBagBtn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         // -1 indica abertura em modo mochila/forja geral (sem fixar um slot especifico).
-                detailStatusBtn.setBackground(ACCENT_PURPLE);
-        detailStatusBtn.setForeground(Color.WHITE);
-        detailStatusBtn.setFocusPainted(false);
-        detailStatusBtn.setEnabled(false);
-        detailStatusBtn.addActionListener(e -> {
-            if (selectedPetId != null && !selectedPetId.isBlank()) {
-                Map<String, int[]> inv = readInventoryByTier();
-                int[] tiers = inv.get(selectedPetId);
-                int total = sumTiers(tiers);
-                if (total > 0) {
-                    showPetStatusPopup(selectedPetId, total, highestTier(tiers));
-                }
-            }
-        });
-openBagBtn.addActionListener(e -> openBagDialog(-1));
+        openBagBtn.addActionListener(e -> openBagDialog(-1));
 
-        
-        actions.add(detailStatusBtn);
+        actions.add(openBagBtn);
         detailSection.add(actions, BorderLayout.SOUTH);
 
         col.add(equippedSection, BorderLayout.NORTH);
@@ -580,11 +554,8 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
             if (petId != null && !petId.isBlank()) {
                 int totalCopies = sumTiers(inventory.get(petId));
                 PetMeta meta = findPetMeta(petId, totalCopies, tier);
-                String eqTip = buildEquippedTooltip(petId, tier, totalCopies);
-                slotCard.setToolTipText(eqTip);
                 JLabel icon = new JLabel(buildIcon(petId, initials(meta.name), rarityColor(meta.rarity), tier, false, 48));
                 icon.setHorizontalAlignment(SwingConstants.CENTER);
-                icon.setToolTipText(eqTip);
                 icon.addMouseListener(openSlotPicker);
 
                 JLabel name = new JLabel(meta.name + (tier > 0 ? " T" + tier : ""), SwingConstants.CENTER);
@@ -685,16 +656,18 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
             tile.add(lbl, BorderLayout.SOUTH);
 
             tile.addMouseListener(new MouseAdapter() {
-                @Override
-                public void mouseClicked(MouseEvent e) {
-                    selectedPetId = pet.id;
-                    refreshDetailsPanel();
-                    rebuildCollectionGrid();
-                    collectionGrid.revalidate();
-                    collectionGrid.repaint();
+                @Override public void mousePressed(MouseEvent e) {
+                    if (e.isPopupTrigger()) handleTileClick(e, pet, locked, tile);
+                }
+                @Override public void mouseReleased(MouseEvent e) {
+                    if (e.isPopupTrigger()) handleTileClick(e, pet, locked, tile);
+                }
+                @Override public void mouseClicked(MouseEvent e) {
+                    if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 1) {
+                        handleTileClick(e, pet, locked, tile);
+                    }
                 }
             });
-
             collectionGrid.add(tile);
         }
 
@@ -705,15 +678,6 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
         }
 
         collectionCountLabel.setText("Descobertos: " + unlocked + " / " + allPets.size());
-        updateFilterButtonStyles();
-        java.awt.Container sp = SwingUtilities.getAncestorOfClass(JScrollPane.class, collectionGrid);
-        if (sp instanceof JScrollPane scroll) {
-            scroll.getVerticalScrollBar().setValue(0);
-            scroll.revalidate();
-            scroll.repaint();
-        }
-        collectionGrid.revalidate();
-        collectionGrid.repaint();
     }
 
     /** Atualiza a ficha descritiva do pet selecionado no album. */
@@ -730,7 +694,6 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
         int total = sumTiers(inventory.get(selectedPetId));
         int tier = highestTier(inventory.get(selectedPetId));
         PetMeta pet = findPetMeta(selectedPetId, total, tier);
-        detailStatusBtn.setEnabled(total > 0);
         boolean locked = pet.ownedCount <= 0;
 
         detailArtLabel.setIcon(buildIcon(pet.id, initials(pet.name), rarityColor(pet.rarity), pet.highestTier, locked, 64));
@@ -1016,14 +979,14 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
 
         String pStat = str(firstInvoke(petObj, "primaryStat", "getPrimaryStat"), null);
         if (pStat != null && !pStat.isBlank()) {
-            Object v = invokeWithInt(petObj, "valueForTier", true, tier);
+            Object v = invokeWithInt(petObj, "valueForTier", false, tier);
             double val = (v instanceof Number) ? ((Number) v).doubleValue() : 0.0;
             parts.add(formatStatValue(pStat, val));
         }
 
         String sStat = str(firstInvoke(petObj, "secondaryStat", "getSecondaryStat"), null);
         if (sStat != null && !sStat.isBlank()) {
-            Object v = invokeWithInt(petObj, "valueForTier", false, tier);
+            Object v = invokeWithInt(petObj, "valueForTier", true, tier);
             double val = (v instanceof Number) ? ((Number) v).doubleValue() : 0.0;
             Object baseSec = firstInvoke(petObj, "baseSecondaryValue", "getBaseSecondaryValue");
             double baseVal = (baseSec instanceof Number) ? ((Number) baseSec).doubleValue() : 0.0;
@@ -1365,182 +1328,109 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
         return null;
     }
 
-    private Object findPetDefObject(String petId) {
-        if (petId == null || petId.isBlank() || petManager == null) return null;
-        try {
-            Object catalog = null;
-            try {
-                java.lang.reflect.Field f = petManager.getClass().getField("CATALOG");
-                catalog = f.get(null);
-            } catch (NoSuchFieldException ignored) {
-                catalog = firstInvoke(petManager, "getCatalog", "catalog");
-            }
-            if (catalog instanceof java.util.Collection<?>) {
-                for (Object item : (java.util.Collection<?>) catalog) {
-                    String id = str(firstInvoke(item, "id", "getId"), null);
-                    if (petId.equals(id)) return item;
+    private void handleTileClick(MouseEvent e, PetMeta pet, boolean locked, Component invoker) {
+        if (pet == null) return;
+        selectedPetId = pet.id;
+        if (!locked) {
+            javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+            menu.setOpaque(true);
+            menu.setBackground(CARD_BG);
+            menu.setBorder(new LineBorder(BORDER_SUBTLE, 1));
+
+            javax.swing.JMenuItem statusItem = new javax.swing.JMenuItem("Ver Status (" + pet.name + ")");
+            statusItem.setOpaque(true);
+            statusItem.setBackground(CARD_BG);
+            statusItem.setForeground(TEXT_MAIN);
+            statusItem.setFont(new Font("SansSerif", Font.BOLD, 12));
+            statusItem.addActionListener(ev -> {
+                menu.setVisible(false);
+                showAlbumStatsDialog(pet);
+            });
+            menu.add(statusItem);
+
+            menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+                @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent ev) {}
+                @Override public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent ev) {
+                    SwingUtilities.invokeLater(() -> rebuildCollectionGrid());
                 }
-            } else if (catalog instanceof Map<?, ?>) {
-                Object item = ((Map<?, ?>) catalog).get(petId);
-                if (item != null) return item;
-            }
-        } catch (Exception ignored) {
-            return null;
+                @Override public void popupMenuCanceled(javax.swing.event.PopupMenuEvent ev) {
+                    SwingUtilities.invokeLater(() -> rebuildCollectionGrid());
+                }
+            });
+
+            menu.show(invoker, e.getX(), e.getY());
+        } else {
+            rebuildCollectionGrid();
         }
-        return null;
     }
 
-    private String buildEquippedTooltip(String petId, int tier, int ownedCount) {
-        Object petObj = findPetDefObject(petId);
-        if (petObj == null) {
-            return "<html><b>" + escapeHtml(petId) + "</b><br>Tier T" + tier + "</html>";
-        }
-        String name = str(firstInvoke(petObj, "name", "getName", "displayName"), petId);
-        Object rarObj = firstInvoke(petObj, "rarity", "getRarity");
-        String rarLabel = rarityLabelPt(rarObj != null ? str(firstInvoke(rarObj, "name", "getName"), rarObj.toString()) : "COMMON");
-
-        String pStat = str(firstInvoke(petObj, "primaryStat", "getPrimaryStat"), null);
-        String pText = "\u2014";
-        if (pStat != null && !pStat.isBlank()) {
-            Object v = invokeWithInt(petObj, "valueForTier", true, tier);
-            double val = (v instanceof Number) ? ((Number) v).doubleValue() : 0.0;
-            pText = formatStatValue(pStat, val);
-        }
-
-        String sStat = str(firstInvoke(petObj, "secondaryStat", "getSecondaryStat"), null);
-        String sText = "";
-        if (sStat != null && !sStat.isBlank()) {
-            Object v = invokeWithInt(petObj, "valueForTier", false, tier);
-            double val = (v instanceof Number) ? ((Number) v).doubleValue() : 0.0;
-            if (Math.abs(val) > 0.0001) {
-                sText = "<br>\u2022 " + escapeHtml(formatStatValue(sStat, val));
-            }
-        }
-
-        return "<html><div style='padding:4px;font-family:SansSerif;'>"
-                + "<b style='font-size:11px;'>" + escapeHtml(name) + "</b> (T" + tier + ")<br>"
-                + "<span style='color:#94a3b8;'>" + escapeHtml(rarLabel) + " \u2022 " + Math.max(1, ownedCount) + "x c\u00f3pia(s)</span><br><br>"
-                + "\u2022 " + escapeHtml(pText) + sText
-                + "</div></html>";
-    }
-
-    private void showPetStatusPopup(String petId, int ownedCount, int highestTier) {
-        Object petObj = findPetDefObject(petId);
-        if (petObj == null) return;
-
-        String name = str(firstInvoke(petObj, "name", "getName", "displayName"), petId);
-        Object rarObj = firstInvoke(petObj, "rarity", "getRarity");
-        String rarity = rarObj != null ? str(firstInvoke(rarObj, "name", "getName"), rarObj.toString()) : "COMMON";
-        String pStat = str(firstInvoke(petObj, "primaryStat", "getPrimaryStat"), null);
-        String sStat = str(firstInvoke(petObj, "secondaryStat", "getSecondaryStat"), null);
-
+    private void showAlbumStatsDialog(PetMeta pet) {
+        if (pet == null) return;
         Window owner = SwingUtilities.getWindowAncestor(this);
-        final JDialog dialog = new JDialog(owner, "Status do Pet \u2014 " + name, Dialog.ModalityType.APPLICATION_MODAL);
-        dialog.setSize(430, 360);
-        dialog.setLocationRelativeTo(this);
+        JDialog dlg = new JDialog(owner, "Status do Pet - " + pet.name, Dialog.ModalityType.APPLICATION_MODAL);
+        dlg.setSize(420, 260);
+        dlg.setLocationRelativeTo(this);
 
-        JPanel root = new JPanel(new BorderLayout(10, 12));
-        root.setBackground(PANEL_BG);
-        root.setBorder(new EmptyBorder(16, 18, 14, 18));
+        JPanel root = new JPanel(new BorderLayout(10, 10));
+        root.setBackground(BG_DARK);
+        root.setBorder(new EmptyBorder(14, 14, 14, 14));
 
-        JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
-        header.setOpaque(false);
-        header.add(new JLabel(buildIcon(petId, initials(name), rarityColor(rarity), highestTier, ownedCount <= 0, 56)));
-
-        JPanel info = new JPanel();
-        info.setOpaque(false);
-        info.setLayout(new BoxLayout(info, BoxLayout.Y_AXIS));
-
-        JLabel titleLbl = new JLabel(name);
-        titleLbl.setForeground(TEXT_MAIN);
-        titleLbl.setFont(new Font("SansSerif", Font.BOLD, 16));
-
-        JLabel subLbl = new JLabel(rarityLabelPt(rarity) + "  \u2022  "
-                + (ownedCount > 0 ? "C\u00f3pias: " + ownedCount + " (Maior: T" + highestTier + ")" : "N\u00e3o descoberto"));
-        subLbl.setForeground(rarityColor(rarity));
-        subLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
-
-        info.add(titleLbl);
-        info.add(Box.createVerticalStrut(3));
-        info.add(subLbl);
-        header.add(info);
+        JLabel header = new JLabel(pet.name + "  [" + rarityLabelPt(pet.rarity) + "]");
+        header.setForeground(rarityColor(pet.rarity));
+        header.setFont(new Font("SansSerif", Font.BOLD, 15));
         root.add(header, BorderLayout.NORTH);
 
-        JPanel grid = new JPanel(new GridLayout(5, 3, 8, 6));
-        grid.setOpaque(false);
-        grid.setBorder(new EmptyBorder(8, 0, 8, 0));
+        String[] cols = { "Tier", "Multiplicador / Efeito" };
+        Object[][] rows = new Object[4][2];
+        String[] labels = { "Base (T0)", "+1 (T1)", "+2 (T2)", "+3 (T3)" };
 
-        String[] headers = {"Tier", "Buff Principal", "Buff Secund\u00e1rio"};
-        for (String h : headers) {
-            JLabel hLbl = new JLabel(h, SwingConstants.CENTER);
-            hLbl.setForeground(TEXT_MUTED);
-            hLbl.setFont(new Font("SansSerif", Font.BOLD, 11));
-            grid.add(hLbl);
+        for (int t = 0; t < 4; t++) {
+            rows[t][0] = labels[t];
+            rows[t][1] = formatTierStatFallback(pet, t);
         }
 
-        String[] tierLabels = {"Base (T0)", "+1 (T1)", "+2 (T2)", "+3 (T3)"};
-        for (int t = 0; t <= 3; t++) {
-            boolean isCurrent = ownedCount > 0 && t == highestTier;
-            Color rowColor = isCurrent ? ACCENT_GREEN : TEXT_MAIN;
+        javax.swing.JTable table = new javax.swing.JTable(rows, cols);
+        table.setEnabled(false);
+        table.setBackground(CARD_BG);
+        table.setForeground(TEXT_MAIN);
+        table.setRowHeight(28);
+        table.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        table.getTableHeader().setBackground(PANEL_BG);
+        table.getTableHeader().setForeground(TEXT_MAIN);
+        table.getTableHeader().setFont(new Font("SansSerif", Font.BOLD, 12));
 
-            JLabel tLbl = new JLabel(isCurrent ? "\u25b8 " + tierLabels[t] : tierLabels[t], SwingConstants.CENTER);
-            tLbl.setForeground(rowColor);
-            tLbl.setFont(new Font("SansSerif", isCurrent ? Font.BOLD : Font.PLAIN, 12));
-
-            String pValStr = "\u2014";
-            if (pStat != null && !pStat.isBlank()) {
-                Object v = invokeWithInt(petObj, "valueForTier", true, t);
-                double val = (v instanceof Number) ? ((Number) v).doubleValue() : 0.0;
-                pValStr = formatStatValue(pStat, val);
-            }
-            JLabel pLbl = new JLabel(pValStr, SwingConstants.CENTER);
-            pLbl.setForeground(isCurrent ? ACCENT_GREEN : ACCENT_GOLD);
-            pLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
-
-            String sValStr = "\u2014";
-            if (sStat != null && !sStat.isBlank()) {
-                Object v = invokeWithInt(petObj, "valueForTier", false, t);
-                double val = (v instanceof Number) ? ((Number) v).doubleValue() : 0.0;
-                if (Math.abs(val) > 0.0001) {
-                    sValStr = formatStatValue(sStat, val);
-                }
-            }
-            JLabel sLbl = new JLabel(sValStr, SwingConstants.CENTER);
-            sLbl.setForeground(isCurrent ? ACCENT_GREEN : TEXT_MAIN);
-            sLbl.setFont(new Font("SansSerif", Font.PLAIN, 12));
-
-            grid.add(tLbl);
-            grid.add(pLbl);
-            grid.add(sLbl);
-        }
-
-        root.add(grid, BorderLayout.CENTER);
+        JScrollPane sp = new JScrollPane(table);
+        sp.setBorder(new LineBorder(BORDER_SUBTLE, 1));
+        root.add(sp, BorderLayout.CENTER);
 
         JButton closeBtn = new JButton("Fechar");
         closeBtn.setBackground(ACCENT_PURPLE);
         closeBtn.setForeground(Color.WHITE);
         closeBtn.setFocusPainted(false);
-        closeBtn.addActionListener(e -> dialog.dispose());
+        closeBtn.addActionListener(e -> dlg.dispose());
 
-        JPanel foot = new JPanel(new FlowLayout(FlowLayout.CENTER));
-        foot.setOpaque(false);
-        foot.add(closeBtn);
-        root.add(foot, BorderLayout.SOUTH);
+        JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        footer.setOpaque(false);
+        footer.add(closeBtn);
+        root.add(footer, BorderLayout.SOUTH);
 
-        dialog.getRootPane().setDefaultButton(closeBtn);
-        bindEscapeClose(dialog);
-        dialog.setContentPane(root);
-        dialog.setVisible(true);
+        dlg.setContentPane(root);
+        dlg.setVisible(true);
     }
 
-    private void updateFilterButtonStyles() {
-        for (Map.Entry<String, JButton> entry : filterButtons.entrySet()) {
-            JButton b = entry.getValue();
-            boolean active = entry.getKey().equals(selectedRarityFilter);
-            b.setBackground(active ? ACCENT_PURPLE : CARD_BG);
-            b.setForeground(active ? Color.WHITE : TEXT_MUTED);
-            b.repaint();
-        }
+    private String formatTierStatFallback(PetMeta pet, int tier) {
+        try {
+            Class<?> cfg = Class.forName("core.area3.Area3Config");
+            for (String methodName : new String[] { "petMultiplier", "tierMultiplier", "statMultiplier" }) {
+                try {
+                    java.lang.reflect.Method m = cfg.getMethod(methodName, String.class, int.class);
+                    Object val = m.invoke(null, pet.id, tier);
+                    if (val != null) return String.valueOf(val);
+                } catch (NoSuchMethodException ignored) {}
+            }
+        } catch (Throwable ignored) {}
+        double base = 1.0 + (tier * 0.25);
+        return String.format(java.util.Locale.ROOT, "%.2fx (estimado)", base);
     }
 
     private static final class PetMeta {
