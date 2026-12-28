@@ -114,6 +114,7 @@ public class PetsPanel extends JPanel {
     private final JButton detailStatusBtn = new JButton("Ver Status");
 
     private final Map<PetEggType, JCheckBox> muteBoxes = new LinkedHashMap<>();
+    private final Map<String, JButton> filterButtons = new LinkedHashMap<>();
     private final JPanel eggsGrid = new JPanel(new GridLayout(1, 3, 10, 0));
     private final JPanel collectionGrid = new JPanel(new GridLayout(0, 4, 8, 8));
     private final JPanel slotsPanel = new JPanel(new GridLayout(1, MAX_EQUIP_SLOTS, 10, 0));
@@ -382,9 +383,18 @@ public class PetsPanel extends JPanel {
                 btn.setBackground(CARD_BG);
                 btn.setForeground(TEXT_MUTED);
             }
+                        filterButtons.put(f[0], btn);
             btn.addActionListener(e -> {
                 selectedRarityFilter = f[0];
+                updateFilterButtonStyles();
                 refreshUI();
+                java.awt.Container sp = SwingUtilities.getAncestorOfClass(JScrollPane.class, collectionGrid);
+                if (sp != null) {
+                    sp.revalidate();
+                    sp.repaint();
+                }
+                collectionGrid.revalidate();
+                collectionGrid.repaint();
             });
             filters.add(btn);
         }
@@ -695,6 +705,15 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
         }
 
         collectionCountLabel.setText("Descobertos: " + unlocked + " / " + allPets.size());
+        updateFilterButtonStyles();
+        java.awt.Container sp = SwingUtilities.getAncestorOfClass(JScrollPane.class, collectionGrid);
+        if (sp instanceof JScrollPane scroll) {
+            scroll.getVerticalScrollBar().setValue(0);
+            scroll.revalidate();
+            scroll.repaint();
+        }
+        collectionGrid.revalidate();
+        collectionGrid.repaint();
     }
 
     /** Atualiza a ficha descritiva do pet selecionado no album. */
@@ -1512,6 +1531,16 @@ openBagBtn.addActionListener(e -> openBagDialog(-1));
         bindEscapeClose(dialog);
         dialog.setContentPane(root);
         dialog.setVisible(true);
+    }
+
+    private void updateFilterButtonStyles() {
+        for (Map.Entry<String, JButton> entry : filterButtons.entrySet()) {
+            JButton b = entry.getValue();
+            boolean active = entry.getKey().equals(selectedRarityFilter);
+            b.setBackground(active ? ACCENT_PURPLE : CARD_BG);
+            b.setForeground(active ? Color.WHITE : TEXT_MUTED);
+            b.repaint();
+        }
     }
 
     private static final class PetMeta {
