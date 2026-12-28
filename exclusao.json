@@ -1,0 +1,7 @@
+{
+  "files.exclude": {
+    "**/*.bak": true,
+    "**/*.bak.*": true,
+    "_backups/**": true
+  }
+}

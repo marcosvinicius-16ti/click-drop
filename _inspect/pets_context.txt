@@ -1,0 +1,538 @@
+==== ASSINATURAS / PONTOS-CHAVE ====
+  69:  * - Colecao (album) somente leitura/inspecao baseada em PetSaveData.inventoryByTier.
+  70:  * - 2 slots clicaveis de equipe com bloqueio de especie duplicada e acesso a Mochila/Forja.
+  84:     // Limite fixo de slots de equipe da Area 3.
+  85:     private static final int MAX_EQUIP_SLOTS = 2;
+ 104:     // Labels e controles atualizados em refreshUI().
+ 111:     private final JLabel detailDescLabel = new JLabel("A cole\u00e7\u00e3o mostra o progresso do \u00e1lbum. Use os slots para equipar ou a mochila para forjar.");
+ 118:     private final JPanel slotsPanel = new JPanel(new GridLayout(1, MAX_EQUIP_SLOTS, 10, 0));
+ 142:         // Estrutura em 3 faixas: barra de status/mutes, divisao principal e log inferior.
+ 147:         refreshUI();
+ 203:     /** Split vertical: loja de ovos em cima; album e coluna direita (slots + detalhes) embaixo. */
+ 335:     /** Album da colecao com filtros de raridade (nao mistura acoes de equipar/forjar). */
+ 386:                 refreshUI();
+ 395:     /** Coluna direita: 2 slots de equipe clicaveis + ficha de detalhes do album + acesso a mochila. */
+ 400:         JPanel equippedSection = new JPanel(new BorderLayout(6, 8));
+ 401:         equippedSection.setBackground(PANEL_BG);
+ 402:         equippedSection.setBorder(BorderFactory.createCompoundBorder(
+ 409:         JLabel eqTitle = new JLabel("Seus Pets Equipados");
+ 412:         JLabel eqRule = new JLabel("Clique num slot | M\u00e1x. 2 slots");
+ 418:         slotsPanel.setOpaque(false);
+ 419:         equippedSection.add(eqHeader, BorderLayout.NORTH);
+ 420:         equippedSection.add(slotsPanel, BorderLayout.CENTER);
+ 429:         JLabel detTitle = new JLabel("Detalhes do \u00c1lbum");
+ 465:         // -1 indica abertura em modo mochila/forja geral (sem fixar um slot especifico).
+ 471:         col.add(equippedSection, BorderLayout.NORTH);
+ 505:     public void refreshUI() {
+ 518:         rebuildSlotsPanel();
+ 523:     /** Renderiza os 2 slots de equipe com acoes de selecionar/trocar e remover. */
+ 524:     private void rebuildSlotsPanel() {
+ 525:         slotsPanel.removeAll();
+ 528:         for (int i = 0; i < MAX_EQUIP_SLOTS; i++) {
+ 529:             final int slotIdx = i;
+ 530:             JPanel slotCard = new JPanel(new BorderLayout(4, 4));
+ 531:             slotCard.setBackground(CARD_BG);
+ 532:             slotCard.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+ 533:             slotCard.setBorder(BorderFactory.createCompoundBorder(
+ 538:             JLabel header = new JLabel("Slot " + (slotIdx + 1));
+ 541:             slotCard.add(header, BorderLayout.NORTH);
+ 543:             String petId = petManager != null ? petManager.getEquippedPetId(slotIdx) : null;
+ 544:             int tier = petManager != null ? petManager.getEquippedTier(slotIdx) : 0;
+ 546:             MouseAdapter openSlotPicker = new MouseAdapter() {
+ 549:                     openBagDialog(slotIdx);
+ 552:             slotCard.addMouseListener(openSlotPicker);
+ 556:                 PetMeta meta = findPetMeta(petId, totalCopies, tier);
+ 559:                 icon.addMouseListener(openSlotPicker);
+ 568:                 JButton swapBtn = new JButton("Trocar");
+ 571:                 swapBtn.addActionListener(e -> openBagDialog(slotIdx));
+ 573:                 JButton removeBtn = new JButton("Remover");
+ 578:                         petManager.unequipSlot(slotIdx);
+ 580:                     appendLog("Removeu " + meta.name + " do Slot " + (slotIdx + 1) + ".");
+ 592:                 slotCard.add(icon, BorderLayout.CENTER);
+ 593:                 slotCard.add(foot, BorderLayout.SOUTH);
+ 600:                 pickBtn.addActionListener(e -> openBagDialog(slotIdx));
+ 607:                 empty.addMouseListener(openSlotPicker);
+ 609:                 slotCard.add(empty, BorderLayout.CENTER);
+ 610:                 slotCard.add(pickBtn, BorderLayout.SOUTH);
+ 613:             slotsPanel.add(slotCard);
+ 617:     /** Grade do album: usa inventoryByTier apenas para saber se o pet foi descoberto. */
+ 621:         List<PetMeta> allPets = loadCatalogMeta(inventory);
+ 626:         for (PetMeta pet : allPets) {
+ 681:     /** Atualiza a ficha descritiva do pet selecionado no album. */
+ 688:             detailDescLabel.setText("A cole\u00e7\u00e3o mostra o progresso do \u00e1lbum. Use os slots para equipar ou a mochila para forjar.");
+ 694:         PetMeta pet = findPetMeta(selectedPetId, total, tier);
+ 705:      * Modal de Mochila / Forja / Seletor de slot.
+ 706:      * Exibe apenas pets com copias em inventoryByTier e valida 1 especie por slot.
+ 708:     private void openBagDialog(int targetSlot) {
+ 711:                 targetSlot >= 0 ? "Equipar no Slot " + (targetSlot + 1) : "Mochila e Forja de Pets",Dialog.ModalityType.APPLICATION_MODAL);
+ 719:         DefaultListModel<BagEntry> model = new DefaultListModel<>();
+ 720:         JList<BagEntry> list = new JList<>(model);
+ 729:                 if (value instanceof BagEntry entry) {
+ 740:             List<PetMeta> catalog = loadCatalogMeta(inv);
+ 741:             for (PetMeta m : catalog) {
+ 744:                     model.addElement(new BagEntry(m.id, m.name, m.rarity, tiers, highestTier(tiers), formatTiers(tiers)));
+ 760:         JButton equipBtn = new JButton(targetSlot >= 0 ? "Equipar neste Slot" : "Equipar no Slot 1");
+ 774:             BagEntry sel = list.getSelectedValue();
+ 776:             int slot = targetSlot >= 0 ? targetSlot : 0;
+ 777:             if (isSpeciesEquippedInOtherSlot(sel.petId, slot)) {
+ 778:                 appendLog("Essa esp\u00e9cie j\u00e1 est\u00e1 equipada no outro slot.");
+ 782:             if (!petManager.equipPet(slot, sel.petId, tier)) {
+ 786:             appendLog("Equipou " + sel.name + " (T" + tier + ") no Slot " + (slot + 1) + ".");
+ 792:             BagEntry sel = list.getSelectedValue();
+ 821:     /** Impede equipar a mesma especie simultaneamente nos 2 slots. */
+ 822:     private boolean isSpeciesEquippedInOtherSlot(String petId, int slot) {
+ 824:         for (int i = 0; i < MAX_EQUIP_SLOTS; i++) {
+ 825:             if (i == slot) continue;
+ 826:             String eq = petManager.getEquippedPetId(i);
+ 876:         PetMeta meta = (petObj != null && petId != null)
+ 877:                 ? new PetMeta(
+ 884:                 : findPetMeta(petId != null ? petId : "pet", newTotal, tier);
+ 887:         String statusBadge = isNew ? "NOVO PET!" : "+1 cópia (Total: " + Math.max(1, newTotal) + ")";
+ 889:             statusBadge += " | PITY!";
+ 895:             appendLog("Abriu " + eggDisplayName(egg) + " -> " + meta.name + " (T" + tier + ", " + statusBadge + ")"
+ 900:         showHatchPopup(eggDisplayName(egg), meta, statusBadge, isNew, buffsLine, tier);
+ 903:     private void showHatchPopup(
+ 905:             PetMeta pet,
+ 982:             parts.add(formatStatValue(pStat, val));
+ 992:                 parts.add(formatStatValue(sStat, val));
+1013:     private static String formatStatValue(String statKey, double val) {
+1078:         refreshUI();
+1177:     private List<PetMeta> loadCatalogMeta(Map<String, int[]> inventory) {
+1178:         List<PetMeta> list = new ArrayList<>();
+1188:             list.add(new PetMeta(id, name, rarity, desc, sumTiers(tiers), highestTier(tiers)));
+1193:     private PetMeta findPetMeta(String id, int owned, int tier) {
+1194:         for (PetMeta m : loadCatalogMeta(Collections.singletonMap(id, new int[]{ owned }))) {
+1196:                 return new PetMeta(m.id, m.name, m.rarity, m.description, owned, tier);
+1199:         return new PetMeta(id, id, "COMMON", "", owned, tier);
+1329:     private static final class PetMeta {
+1337:         PetMeta(String id, String name, String rarity, String description, int ownedCount, int highestTier) {
+1347:     private static final class BagEntry {
+1355:         BagEntry(String petId, String name, String rarity, int[] tiers, int highestTier, String tiersSummary) {
+
+==== REFRESH_AND_SLOTS (L1..L120) ====
+   1: package desktop.area3;
+   2: 
+   3: import core.area3.PetDefinition;
+   4: import core.area3.PetEggType;
+   5: import core.area3.PetManager;
+   6: import core.area3.PetSaveData;
+   7: 
+   8: import javax.imageio.ImageIO;
+   9: import javax.swing.BorderFactory;
+  10: import javax.swing.Box;
+  11: import javax.swing.BoxLayout;
+  12: import javax.swing.DefaultListCellRenderer;
+  13: import javax.swing.DefaultListModel;
+  14: import javax.swing.ImageIcon;
+  15: import javax.swing.JButton;
+  16: import javax.swing.JCheckBox;
+  17: import javax.swing.JComponent;
+  18: import javax.swing.JDialog;
+  19: import javax.swing.JLabel;
+  20: import javax.swing.JList;
+  21: import javax.swing.JPanel;
+  22: import javax.swing.JScrollPane;
+  23: import javax.swing.JSplitPane;
+  24: import javax.swing.JTextArea;
+  25: import javax.swing.KeyStroke;
+  26: import javax.swing.SwingConstants;
+  27: import javax.swing.SwingUtilities;
+  28: import javax.swing.border.EmptyBorder;
+  29: import javax.swing.border.LineBorder;
+  30: import java.awt.AlphaComposite;
+  31: import java.awt.BasicStroke;
+  32: import java.awt.BorderLayout;
+  33: import java.awt.Color;
+  34: import java.awt.Component;
+  35: import java.awt.Cursor;
+  36: import java.awt.Dimension;
+  37: import java.awt.FlowLayout;
+  38: import java.awt.Font;
+  39: import java.awt.FontMetrics;
+  40: import java.awt.GradientPaint;
+  41: import java.awt.Graphics2D;
+  42: import java.awt.GridLayout;
+  43: import java.awt.RenderingHints;
+  44: import java.awt.Dialog;
+  45: import java.awt.Window;
+  46: import java.awt.event.ActionEvent;
+  47: import java.awt.event.KeyEvent;
+  48: import java.awt.event.MouseAdapter;
+  49: import java.awt.event.MouseEvent;
+  50: import java.awt.image.BufferedImage;
+  51: import java.lang.reflect.Method;
+  52: import java.nio.file.Files;
+  53: import java.nio.file.Path;
+  54: import java.nio.file.Paths;
+  55: import java.text.NumberFormat;
+  56: import java.util.ArrayList;
+  57: import java.util.Collections;
+  58: import java.util.LinkedHashMap;
+  59: import java.util.List;
+  60: import java.util.Locale;
+  61: import java.util.Map;
+  62: import java.util.function.LongSupplier;
+  63: 
+  64: /**
+  65:  * Painel da aba Pets (Area 3) no SwingGame.
+  66:  *
+  67:  * Responsabilidades principais:
+  68:  * - Loja de ovos (PetEggType) com legenda de raridade e mute por ovo.
+  69:  * - Colecao (album) somente leitura/inspecao baseada em PetSaveData.inventoryByTier.
+  70:  * - 2 slots clicaveis de equipe com bloqueio de especie duplicada e acesso a Mochila/Forja.
+  71:  * - Popup modal ao chocar um ovo (com atalhos Enter/Esc) para feedback visual claro.
+  72:  */
+  73: public class PetsPanel extends JPanel {
+  74: 
+  75:     /**
+  76:      * Callback de compatibilidade com SwingGame: recebe ovo e resultado como Object
+  77:      * para evitar quebras de assinatura caso o tipo concreto mude entre compilacoes.
+  78:      */
+  79:     @FunctionalInterface
+  80:     public interface HatchCallback {
+  81:         boolean onHatch(Object egg, Object result);
+  82:     }
+  83: 
+  84:     // Limite fixo de slots de equipe da Area 3.
+  85:     private static final int MAX_EQUIP_SLOTS = 2;
+  86:     private static final NumberFormat INT_FMT = NumberFormat.getIntegerInstance(Locale.of("pt", "BR"));
+  87: 
+  88:     // Paleta escura com contraste alto para raridades e CTAs.
+  89:     private static final Color BG_DARK = new Color(18, 16, 28);
+  90:     private static final Color PANEL_BG = new Color(29, 25, 44);
+  91:     private static final Color CARD_BG = new Color(40, 35, 60);
+  92:     private static final Color BORDER_SUBTLE = new Color(76, 66, 112);
+  93:     private static final Color ACCENT_PURPLE = new Color(138, 79, 255);
+  94:     private static final Color ACCENT_GOLD = new Color(245, 185, 66);
+  95:     private static final Color ACCENT_GREEN = new Color(64, 192, 120);
+  96:     private static final Color TEXT_MAIN = new Color(244, 241, 255);
+  97:     private static final Color TEXT_MUTED = new Color(176, 168, 206);
+  98: 
+  99:     private final PetManager petManager;
+ 100:     private final LongSupplier coinSupplier;
+ 101:     private final HatchCallback hatchCallback;
+ 102:     private final Runnable onStateChanged;
+ 103: 
+ 104:     // Labels e controles atualizados em refreshUI().
+ 105:     private final JLabel coinsLabel = new JLabel();
+ 106:     private final JLabel pityLabel = new JLabel();
+ 107:     private final JLabel buffsSummaryLabel = new JLabel();
+ 108:     private final JLabel collectionCountLabel = new JLabel();
+ 109:     private final JLabel detailNameLabel = new JLabel("Selecione um pet no \u00e1lbum");
+ 110:     private final JLabel detailRarityLabel = new JLabel("-");
+ 111:     private final JLabel detailDescLabel = new JLabel("A cole\u00e7\u00e3o mostra o progresso do \u00e1lbum. Use os slots para equipar ou a mochila para forjar.");
+ 112:     private final JLabel detailArtLabel = new JLabel();
+ 113:     private final JButton openBagBtn = new JButton("Mochila / Forjar");
+ 114: 
+ 115:     private final Map<PetEggType, JCheckBox> muteBoxes = new LinkedHashMap<>();
+ 116:     private final JPanel eggsGrid = new JPanel(new GridLayout(1, 3, 10, 0));
+ 117:     private final JPanel collectionGrid = new JPanel(new GridLayout(0, 4, 8, 8));
+ 118:     private final JPanel slotsPanel = new JPanel(new GridLayout(1, MAX_EQUIP_SLOTS, 10, 0));
+ 119:     private final JPanel rarityLegendPanel = new JPanel();
+ 120:     private final JTextArea logArea = new JTextArea(3, 40);
+
+==== ALBUM_AREA (L44..L159) ====
+  44: import java.awt.Dialog;
+  45: import java.awt.Window;
+  46: import java.awt.event.ActionEvent;
+  47: import java.awt.event.KeyEvent;
+  48: import java.awt.event.MouseAdapter;
+  49: import java.awt.event.MouseEvent;
+  50: import java.awt.image.BufferedImage;
+  51: import java.lang.reflect.Method;
+  52: import java.nio.file.Files;
+  53: import java.nio.file.Path;
+  54: import java.nio.file.Paths;
+  55: import java.text.NumberFormat;
+  56: import java.util.ArrayList;
+  57: import java.util.Collections;
+  58: import java.util.LinkedHashMap;
+  59: import java.util.List;
+  60: import java.util.Locale;
+  61: import java.util.Map;
+  62: import java.util.function.LongSupplier;
+  63: 
+  64: /**
+  65:  * Painel da aba Pets (Area 3) no SwingGame.
+  66:  *
+  67:  * Responsabilidades principais:
+  68:  * - Loja de ovos (PetEggType) com legenda de raridade e mute por ovo.
+  69:  * - Colecao (album) somente leitura/inspecao baseada em PetSaveData.inventoryByTier.
+  70:  * - 2 slots clicaveis de equipe com bloqueio de especie duplicada e acesso a Mochila/Forja.
+  71:  * - Popup modal ao chocar um ovo (com atalhos Enter/Esc) para feedback visual claro.
+  72:  */
+  73: public class PetsPanel extends JPanel {
+  74: 
+  75:     /**
+  76:      * Callback de compatibilidade com SwingGame: recebe ovo e resultado como Object
+  77:      * para evitar quebras de assinatura caso o tipo concreto mude entre compilacoes.
+  78:      */
+  79:     @FunctionalInterface
+  80:     public interface HatchCallback {
+  81:         boolean onHatch(Object egg, Object result);
+  82:     }
+  83: 
+  84:     // Limite fixo de slots de equipe da Area 3.
+  85:     private static final int MAX_EQUIP_SLOTS = 2;
+  86:     private static final NumberFormat INT_FMT = NumberFormat.getIntegerInstance(Locale.of("pt", "BR"));
+  87: 
+  88:     // Paleta escura com contraste alto para raridades e CTAs.
+  89:     private static final Color BG_DARK = new Color(18, 16, 28);
+  90:     private static final Color PANEL_BG = new Color(29, 25, 44);
+  91:     private static final Color CARD_BG = new Color(40, 35, 60);
+  92:     private static final Color BORDER_SUBTLE = new Color(76, 66, 112);
+  93:     private static final Color ACCENT_PURPLE = new Color(138, 79, 255);
+  94:     private static final Color ACCENT_GOLD = new Color(245, 185, 66);
+  95:     private static final Color ACCENT_GREEN = new Color(64, 192, 120);
+  96:     private static final Color TEXT_MAIN = new Color(244, 241, 255);
+  97:     private static final Color TEXT_MUTED = new Color(176, 168, 206);
+  98: 
+  99:     private final PetManager petManager;
+ 100:     private final LongSupplier coinSupplier;
+ 101:     private final HatchCallback hatchCallback;
+ 102:     private final Runnable onStateChanged;
+ 103: 
+ 104:     // Labels e controles atualizados em refreshUI().
+ 105:     private final JLabel coinsLabel = new JLabel();
+ 106:     private final JLabel pityLabel = new JLabel();
+ 107:     private final JLabel buffsSummaryLabel = new JLabel();
+ 108:     private final JLabel collectionCountLabel = new JLabel();
+ 109:     private final JLabel detailNameLabel = new JLabel("Selecione um pet no \u00e1lbum");
+ 110:     private final JLabel detailRarityLabel = new JLabel("-");
+ 111:     private final JLabel detailDescLabel = new JLabel("A cole\u00e7\u00e3o mostra o progresso do \u00e1lbum. Use os slots para equipar ou a mochila para forjar.");
+ 112:     private final JLabel detailArtLabel = new JLabel();
+ 113:     private final JButton openBagBtn = new JButton("Mochila / Forjar");
+ 114: 
+ 115:     private final Map<PetEggType, JCheckBox> muteBoxes = new LinkedHashMap<>();
+ 116:     private final JPanel eggsGrid = new JPanel(new GridLayout(1, 3, 10, 0));
+ 117:     private final JPanel collectionGrid = new JPanel(new GridLayout(0, 4, 8, 8));
+ 118:     private final JPanel slotsPanel = new JPanel(new GridLayout(1, MAX_EQUIP_SLOTS, 10, 0));
+ 119:     private final JPanel rarityLegendPanel = new JPanel();
+ 120:     private final JTextArea logArea = new JTextArea(3, 40);
+ 121: 
+ 122:     // Estado local de filtro/selecao e cache de sprites gerados.
+ 123:     private String selectedRarityFilter = "ALL";
+ 124:     private String selectedPetId = null;
+ 125:     private final Map<String, ImageIcon> iconCache = new LinkedHashMap<>();
+ 126: 
+ 127:     public PetsPanel(
+ 128:             PetManager petManager,
+ 129:             LongSupplier coinSupplier,
+ 130:             HatchCallback hatchCallback,
+ 131:             Runnable onStateChanged
+ 132:     ) {
+ 133:         super(new BorderLayout(10, 10));
+ 134:         this.petManager = petManager;
+ 135:         this.coinSupplier = coinSupplier;
+ 136:         this.hatchCallback = hatchCallback;
+ 137:         this.onStateChanged = onStateChanged;
+ 138: 
+ 139:         setBackground(BG_DARK);
+ 140:         setBorder(new EmptyBorder(10, 12, 10, 12));
+ 141: 
+ 142:         // Estrutura em 3 faixas: barra de status/mutes, divisao principal e log inferior.
+ 143:         add(buildTopBar(), BorderLayout.NORTH);
+ 144:         add(buildCenterSplit(), BorderLayout.CENTER);
+ 145:         add(buildBottomLog(), BorderLayout.SOUTH);
+ 146: 
+ 147:         refreshUI();
+ 148:     }
+ 149: 
+ 150:     /** Barra superior: moedas, pity secreto, buffs ativos e checkboxes de mute por ovo. */
+ 151:     private JPanel buildTopBar() {
+ 152:         JPanel bar = new JPanel(new BorderLayout(12, 0));
+ 153:         bar.setBackground(PANEL_BG);
+ 154:         bar.setBorder(BorderFactory.createCompoundBorder(
+ 155:                 new LineBorder(BORDER_SUBTLE, 1, true),
+ 156:                 new EmptyBorder(8, 12, 8, 12)
+ 157:         ));
+ 158: 
+ 159:         JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 14, 0));
+
+==== TAIL_HELPERS (L1224..L1364) ====
+1224:         if (tiers == null) return 0;
+1225:         int best = 0;
+1226:         for (int t = 0; t < tiers.length; t++) {
+1227:             if (tiers[t] > 0) best = t;
+1228:         }
+1229:         return best;
+1230:     }
+1231: 
+1232:     private static String formatTiers(int[] tiers) {
+1233:         if (tiers == null) return "0x";
+1234:         List<String> parts = new ArrayList<>();
+1235:         for (int t = 0; t < tiers.length; t++) {
+1236:             if (tiers[t] > 0) parts.add("T" + t + ": " + tiers[t] + "x");
+1237:         }
+1238:         return parts.isEmpty() ? "0x" : String.join(", ", parts);
+1239:     }
+1240: 
+1241:     private long currentCoins() {
+1242:         return coinSupplier != null ? coinSupplier.getAsLong() : 0L;
+1243:     }
+1244: 
+1245:     private static long eggCost(PetEggType egg) {
+1246:         Object v = firstInvoke(egg, "cost", "getCost");
+1247:         return v instanceof Number ? ((Number) v).longValue() : 0L;
+1248:     }
+1249: 
+1250:     private static String eggDisplayName(PetEggType egg) {
+1251:         Object v = firstInvoke(egg, "displayName", "getDisplayName", "name", "getName");
+1252:         return v != null ? String.valueOf(v) : egg.name();
+1253:     }
+1254: 
+1255:     private static String formatEggRates(PetEggType egg) {
+1256:         Object rates = firstInvoke(egg, "rarityRates", "getRarityRates");
+1257:         if (rates instanceof Map<?, ?>) {
+1258:             List<String> parts = new ArrayList<>();
+1259:             for (Map.Entry<?, ?> e : ((Map<?, ?>) rates).entrySet()) {
+1260:                 if (e.getValue() instanceof Number) {
+1261:                     double pct = ((Number) e.getValue()).doubleValue() * 100.0;
+1262:                     parts.add(String.format(Locale.US, "%s %.0f%%", rarityLabelPt(String.valueOf(e.getKey())), pct));
+1263:                 }
+1264:             }
+1265:             if (!parts.isEmpty()) return String.join(" | ", parts);
+1266:         }
+1267:         return "Comum | Raro | \u00c9pico | Lend\u00e1rio";
+1268:     }
+1269: 
+1270:     private boolean matchesRarityFilter(String rarity) {
+1271:         if ("ALL".equals(selectedRarityFilter)) return true;
+1272:         return rarity != null && rarity.toUpperCase(Locale.ROOT).contains(selectedRarityFilter);
+1273:     }
+1274: 
+1275:     private static String rarityLabelPt(String r) {
+1276:         if (r == null) return "Comum";
+1277:         String u = r.toUpperCase(Locale.ROOT);
+1278:         if (u.contains("LEGEND")) return "Lend\u00e1rio";
+1279:         if (u.contains("EPIC")) return "\u00c9pico";
+1280:         if (u.contains("RARE")) return "Raro";
+1281:         return "Comum";
+1282:     }
+1283: 
+1284:     private static Color rarityColor(String r) {
+1285:         if (r == null) return BORDER_SUBTLE;
+1286:         String u = r.toUpperCase(Locale.ROOT);
+1287:         if (u.contains("LEGEND")) return ACCENT_GOLD;
+1288:         if (u.contains("EPIC")) return new Color(193, 99, 255);
+1289:         if (u.contains("RARE")) return new Color(77, 171, 247);
+1290:         return new Color(165, 177, 194);
+1291:     }
+1292: 
+1293:     private static String shortEggName(String name) {
+1294:         return name == null ? "Ovo" : name.replace("Ovo ", "");
+1295:     }
+1296: 
+1297:     private static String initials(String name) {
+1298:         if (name == null || name.isBlank()) return "P";
+1299:         String[] parts = name.trim().split("\\s+");
+1300:         if (parts.length == 1) return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.ROOT);
+1301:         return (parts[0].substring(0, 1) + parts[1].substring(0, 1)).toUpperCase(Locale.ROOT);
+1302:     }
+1303: 
+1304:     private static String formatNum(long n) {
+1305:         return INT_FMT.format(n);
+1306:     }
+1307: 
+1308:     private static String escapeHtml(String s) {
+1309:         return s == null ? "" : s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+1310:     }
+1311: 
+1312:     private static String str(Object o, String fallback) {
+1313:         return o != null ? String.valueOf(o) : fallback;
+1314:     }
+1315: 
+1316:     /** Tenta metodos sem argumentos por reflexao, ignorando falhas para manter resiliencia. */
+1317:     private static Object firstInvoke(Object target, String... names) {
+1318:         if (target == null) return null;
+1319:         for (String n : names) {
+1320:             try {
+1321:                 Method m = target.getClass().getMethod(n);
+1322:                 return m.invoke(target);
+1323:             } catch (Exception ignored) {
+1324:             }
+1325:         }
+1326:         return null;
+1327:     }
+1328: 
+1329:     private static final class PetMeta {
+1330:         final String id;
+1331:         final String name;
+1332:         final String rarity;
+1333:         final String description;
+1334:         final int ownedCount;
+1335:         final int highestTier;
+1336: 
+1337:         PetMeta(String id, String name, String rarity, String description, int ownedCount, int highestTier) {
+1338:             this.id = id;
+1339:             this.name = name;
+1340:             this.rarity = rarity;
+1341:             this.description = description;
+1342:             this.ownedCount = ownedCount;
+1343:             this.highestTier = highestTier;
+1344:         }
+1345:     }
+1346: 
+1347:     private static final class BagEntry {
+1348:         final String petId;
+1349:         final String name;
+1350:         final String rarity;
+1351:         final int[] tiers;
+1352:         final int highestTier;
+1353:         final String tiersSummary;
+1354: 
+1355:         BagEntry(String petId, String name, String rarity, int[] tiers, int highestTier, String tiersSummary) {
+1356:             this.petId = petId;
+1357:             this.name = name;
+1358:             this.rarity = rarity;
+1359:             this.tiers = tiers;
+1360:             this.highestTier = highestTier;
+1361:             this.tiersSummary = tiersSummary;
+1362:         }
+1363:     }
+1364: }
+
+==== core\area3\PetDefinition.java ====
+   1: package core.area3;
+   2: 
+   3: public record PetDefinition(
+   4:         String id,
+   5:         String name,
+   6:         PetRarity rarity,
+   7:         String primaryStat,
+   8:         double basePrimaryValue,
+   9:         double maxPrimaryValue,
+  10:         String secondaryStat,
+  11:         double baseSecondaryValue,
+  12:         double maxSecondaryValue
+  13: ) {
+  14:     public double valueForTier(boolean primary, int forgeTier) {
+  15:         int clampedTier = Math.max(0, Math.min(Area3Config.MAX_FORGE_TIER, forgeTier));
+  16:         double base = primary ? basePrimaryValue : baseSecondaryValue;
+  17:         double max = primary ? maxPrimaryValue : maxSecondaryValue;
+  18:         double t = clampedTier / (double) Area3Config.MAX_FORGE_TIER;
+  19:         double raw = base + (max - base) * t;
+  20:         String stat = primary ? primaryStat : secondaryStat;
+  21:         if (stat != null && stat.endsWith("_pct")) {
+  22:             return Math.min(Area3Config.MAX_STAT_CAP_PCT, raw);
+  23:         }
+  24:         return raw;
+  25:     }
+  26: }
+
+==== core\area3\Area3Config.java ====
+   1: package core.area3;
+   2: 
+   3: public final class Area3Config {
+   4:     public static final int BASIC_EGG_COST = 5_000;
+   5:     public static final int GOLDEN_EGG_COST = 15_000;
+   6:     public static final int SECRET_EGG_COST = 50_000;
+   7: 
+   8:     public static final int MAX_EQUIPPED_PETS = 2;
+   9:     public static final int MAX_FORGE_TIER = 3;
+  10:     public static final double MAX_STAT_CAP_PCT = 50.0;
+  11: 
+  12:     private Area3Config() {
+  13:     }
+  14: }
+

@@ -18,7 +18,7 @@ public record PetDefinition(
         double t = clampedTier / (double) Area3Config.MAX_FORGE_TIER;
         double raw = base + (max - base) * t;
         String stat = primary ? primaryStat : secondaryStat;
-        if (stat.endsWith("_pct")) {
+        if (stat != null && stat.endsWith("_pct")) {
             return Math.min(Area3Config.MAX_STAT_CAP_PCT, raw);
         }
         return raw;
