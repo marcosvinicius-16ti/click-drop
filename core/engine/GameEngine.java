@@ -3,6 +3,7 @@ package core.engine;
 import core.model.AchievementDefinition;
 import core.model.ClickResult;
 import core.model.GameState;
+import core.area3.PetManager;
 import core.model.TierDefinition;
 
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ public class GameEngine {
 
     private final AchievementCatalog achievementCatalog = new AchievementCatalog();
     private final List<AchievementDefinition> recentClaimable = new ArrayList<>();
+    private PetManager petManager = new PetManager();
 
     public GameEngine() {
         this(new GameState(), new Random());
@@ -591,6 +593,14 @@ public class GameEngine {
             highest = Math.max(highest, 0.35);
         }
         return highest;
+    }
+
+    public PetManager getPetManager() {
+        return petManager;
+    }
+
+    public void setPetManager(PetManager petManager) {
+        this.petManager = (petManager != null) ? petManager : new PetManager();
     }
 
     public String getAreaName(int areaOrder) {

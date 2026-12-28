@@ -1,0 +1,359 @@
+package desktop.area3;
+
+import core.area3.Area3Config;
+import core.area3.PetDefinition;
+import core.area3.PetEggType;
+import core.area3.PetManager;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.util.List;
+import java.util.Map;
+import java.util.function.LongSupplier;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
+import java.awt.Dialog;
+import javax.swing.JDialog;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.SwingUtilities;
+
+/**
+ * Painel da aba Pets (Area 3).
+ * Contem:
+ * 1) Cards dos 3 ovos com compra e checkbox individual de silenciar notificacao.
+ * 2) Submenu/secao de Equipe (2 slots max, bloqueando duplicatas).
+ * 3) Botao para abrir o Forjador (+0 -> +1 -> +2 -> +3 com regras 3 -> 4 -> 3).
+ */
+public class PetsPanel extends JPanel {
+    @FunctionalInterface
+    public interface HatchCallback {
+        boolean onHatchRequested(PetEggType eggType, PetManager.HatchResult result);
+    }
+
+    private final PetManager petManager;
+    private final LongSupplier coinSupplier;
+    private final HatchCallback hatchCallback;
+    private final Runnable onStateChanged;
+
+    private final JLabel coinsLabel = new JLabel();
+    private final JLabel pityLabel = new JLabel();
+    private final JLabel buffsSummaryLabel = new JLabel();
+    private final JTextArea logArea = new JTextArea(4, 40);
+
+    private final JComboBox<PetOption> slot0Combo = new JComboBox<>();
+    private final JComboBox<PetOption> slot1Combo = new JComboBox<>();
+    private final JCheckBox[] muteChecks = new JCheckBox[PetEggType.values().length];
+    private final JButton[] hatchButtons = new JButton[PetEggType.values().length];
+
+    private boolean syncingCombos = false;
+
+    public PetsPanel(
+            PetManager petManager,
+            LongSupplier coinSupplier,
+            HatchCallback hatchCallback,
+            Runnable onStateChanged
+    ) {
+        super(new BorderLayout(10, 10));
+        this.petManager = petManager;
+        this.coinSupplier = coinSupplier;
+        this.hatchCallback = hatchCallback;
+        this.onStateChanged = onStateChanged;
+
+        setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        add(buildHeaderPanel(), BorderLayout.NORTH);
+        add(buildCenterPanel(), BorderLayout.CENTER);
+        add(buildLogPanel(), BorderLayout.SOUTH);
+
+        refreshUI();
+    }
+
+    private JPanel buildHeaderPanel() {
+        JPanel top = new JPanel(new BorderLayout(8, 6));
+
+        JPanel stats = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        coinsLabel.setFont(coinsLabel.getFont().deriveFont(Font.BOLD, 14f));
+        stats.add(coinsLabel);
+        stats.add(pityLabel);
+
+        JButton forgeBtn = new JButton("Forjar pets (+0 -> +3)");
+        forgeBtn.addActionListener(e -> openForgeDialog());
+
+        top.add(stats, BorderLayout.WEST);
+        top.add(forgeBtn, BorderLayout.EAST);
+
+        buffsSummaryLabel.setBorder(BorderFactory.createEmptyBorder(4, 0, 0, 0));
+        top.add(buffsSummaryLabel, BorderLayout.SOUTH);
+        return top;
+    }
+
+    private JPanel buildCenterPanel() {
+        JPanel center = new JPanel(new GridLayout(2, 1, 10, 10));
+        center.add(buildEggsSection());
+        center.add(buildEquipSection());
+        return center;
+    }
+
+    private JPanel buildEggsSection() {
+        JPanel panel = new JPanel(new GridLayout(1, 3, 10, 10));
+        panel.setBorder(BorderFactory.createTitledBorder("Ovos da Área 3"));
+
+        PetEggType[] eggs = PetEggType.values();
+        for (int i = 0; i < eggs.length; i++) {
+            final int idx = i;
+            final PetEggType egg = eggs[i];
+
+            JPanel card = new JPanel(new BorderLayout(6, 6));
+            card.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createEtchedBorder(),
+                    BorderFactory.createEmptyBorder(8, 8, 8, 8)
+            ));
+
+            String info = String.format(
+                    "<html><b>%s</b><br>Custo: %,d moedas<br><small>C:%.0f%% R:%.0f%% E:%.1f%% L:%.1f%%</small></html>",
+                    egg.getLabel(),
+                    egg.getCost(),
+                    egg.getCommonChance() * 100.0,
+                    egg.getRareChance() * 100.0,
+                    egg.getEpicChance() * 100.0,
+                    egg.getLegendaryChance() * 100.0
+            );
+            card.add(new JLabel(info), BorderLayout.NORTH);
+
+            JButton buyBtn = new JButton("Abrir ovo");
+            buyBtn.addActionListener(e -> handleHatch(egg));
+            hatchButtons[idx] = buyBtn;
+
+            // Checkbox individual: evita que a bolinha vermelha da aba fique irritando o jogador.
+            JCheckBox muteBox = new JCheckBox("Silenciar aviso", petManager.isEggNotificationMuted(egg));
+            muteBox.addActionListener(e -> {
+                petManager.setEggNotificationMuted(egg, muteBox.isSelected());
+                notifyStateChanged();
+            });
+            muteChecks[idx] = muteBox;
+
+            JPanel actions = new JPanel(new GridLayout(2, 1, 4, 4));
+            actions.add(buyBtn);
+            actions.add(muteBox);
+            card.add(actions, BorderLayout.SOUTH);
+
+            panel.add(card);
+        }
+        return panel;
+    }
+
+    private JPanel buildEquipSection() {
+        JPanel panel = new JPanel(new GridLayout(1, 2, 10, 10));
+        panel.setBorder(BorderFactory.createTitledBorder("Equipe (máx. 2 slots — sem duplicados)"));
+
+        panel.add(buildSlotCard(0, slot0Combo));
+        panel.add(buildSlotCard(1, slot1Combo));
+        return panel;
+    }
+
+    private JPanel buildSlotCard(int slotIndex, JComboBox<PetOption> combo) {
+        JPanel card = new JPanel(new BorderLayout(6, 6));
+        card.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createEtchedBorder(),
+                BorderFactory.createEmptyBorder(8, 8, 8, 8)
+        ));
+
+        card.add(new JLabel("Slot " + (slotIndex + 1)), BorderLayout.NORTH);
+        card.add(combo, BorderLayout.CENTER);
+
+        JButton unequipBtn = new JButton("Remover do slot");
+        unequipBtn.addActionListener(e -> {
+            petManager.unequipSlot(slotIndex);
+            notifyStateChanged();
+        });
+        card.add(unequipBtn, BorderLayout.SOUTH);
+
+        combo.addActionListener(e -> {
+            if (syncingCombos) return;
+            PetOption selected = (PetOption) combo.getSelectedItem();
+            if (selected == null || selected.petId() == null) {
+                petManager.unequipSlot(slotIndex);
+                notifyStateChanged();
+                return;
+            }
+            // Regra: bloqueia colocar o mesmo pet nos dois slots.
+            int otherSlot = slotIndex == 0 ? 1 : 0;
+            String otherId = petManager.getEquippedPetId(otherSlot);
+            if (selected.petId().equals(otherId)) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Este pet já está equipado no outro slot.",
+                        "Sem duplicatas",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                refreshUI();
+                return;
+            }
+            boolean ok = petManager.equipPet(slotIndex, selected.petId(), selected.tier());
+            if (!ok) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Não foi possível equipar esse pet no tier selecionado.",
+                        "Equipe",
+                        JOptionPane.WARNING_MESSAGE
+                );
+            }
+            notifyStateChanged();
+        });
+
+        return card;
+    }
+
+    private JPanel buildLogPanel() {
+        JPanel panel = new JPanel(new BorderLayout(4, 4));
+        panel.setBorder(BorderFactory.createTitledBorder("Registro de choco / forja"));
+        logArea.setEditable(false);
+        panel.add(new JScrollPane(logArea), BorderLayout.CENTER);
+        return panel;
+    }
+
+    private void handleHatch(PetEggType egg) {
+        long coins = coinSupplier.getAsLong();
+        if (coins < egg.getCost()) {
+            JOptionPane.showMessageDialog(this, "Moedas insuficientes para " + egg.getLabel() + ".");
+            return;
+        }
+        PetManager.HatchResult result = petManager.hatchEgg(egg);
+        boolean accepted = hatchCallback == null || hatchCallback.onHatchRequested(egg, result);
+        if (!accepted) {
+            return;
+        }
+        String msg = String.format(
+                "Abriu %s -> %s (%s, +%d)",
+                egg.getLabel(),
+                result.pet().name(),
+                result.pet().rarity().name(),
+                result.forgeTier()
+        );
+        if (result.pityTriggered()) {
+            msg += " | PITY 250 ATIVADO!";
+        }
+        appendLog(msg);
+        notifyStateChanged();
+    }
+
+    private void openForgeDialog() {
+        JDialog dialog = new JDialog(
+                SwingUtilities.getWindowAncestor(this),
+                "Forjador de Pets (3 -> 4 -> 3)",
+                Dialog.ModalityType.APPLICATION_MODAL
+        );
+        dialog.setLayout(new BorderLayout(8, 8));
+
+        JPanel listPanel = new JPanel(new GridLayout(0, 1, 6, 6));
+        listPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        for (PetDefinition pet : PetManager.CATALOG) {
+            JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+            StringBuilder counts = new StringBuilder(pet.name() + " [" + pet.rarity().name() + "]: ");
+            for (int t = 0; t <= Area3Config.MAX_FORGE_TIER; t++) {
+                counts.append("+").append(t).append("=").append(petManager.getCount(pet.id(), t)).append("  ");
+            }
+            row.add(new JLabel(counts.toString()));
+
+            for (int t = 0; t < Area3Config.MAX_FORGE_TIER; t++) {
+                final int tier = t;
+                int req = petManager.requiredCopiesForForge(tier);
+                JButton btn = new JButton("Forjar +" + tier + " -> +" + (tier + 1) + " (" + req + ")");
+                btn.setEnabled(petManager.canForge(pet.id(), tier));
+                btn.addActionListener(e -> {
+                    if (petManager.forgeNextTier(pet.id(), tier)) {
+                        appendLog("Forjou " + pet.name() + " para +" + (tier + 1) + "!");
+                        notifyStateChanged();
+                        dialog.dispose();
+                        openForgeDialog();
+                    }
+                });
+                row.add(btn);
+            }
+            listPanel.add(row);
+        }
+
+        dialog.add(new JScrollPane(listPanel), BorderLayout.CENTER);
+        dialog.setSize(760, 480);
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
+    }
+
+    public void refreshUI() {
+        long coins = coinSupplier.getAsLong();
+        coinsLabel.setText(String.format("Moedas: %,d", coins));
+        pityLabel.setText(String.format(
+                "Pity Secreto: %d/%d",
+                petManager.getSecretEggsOpened(),
+                PetManager.SECRET_PITY_THRESHOLD
+        ));
+
+        PetEggType[] eggs = PetEggType.values();
+        for (int i = 0; i < eggs.length; i++) {
+            hatchButtons[i].setEnabled(coins >= eggs[i].getCost());
+            muteChecks[i].setSelected(petManager.isEggNotificationMuted(eggs[i]));
+        }
+
+        syncingCombos = true;
+        try {
+            rebuildCombo(slot0Combo, 0);
+            rebuildCombo(slot1Combo, 1);
+        } finally {
+            syncingCombos = false;
+        }
+
+        Map<String, Double> totals = petManager.computeCappedStatTotals();
+        buffsSummaryLabel.setText("Buffs ativos (clamp 50%): " + totals);
+    }
+
+    private void rebuildCombo(JComboBox<PetOption> combo, int slotIndex) {
+        combo.removeAllItems();
+        combo.addItem(new PetOption(null, 0, "(Vazio)"));
+
+        String equippedId = petManager.getEquippedPetId(slotIndex);
+        int equippedTier = petManager.getEquippedTier(slotIndex);
+        PetOption selectedItem = combo.getItemAt(0);
+
+        for (PetDefinition pet : PetManager.CATALOG) {
+            for (int t = 0; t <= Area3Config.MAX_FORGE_TIER; t++) {
+                int count = petManager.getCount(pet.id(), t);
+                if (count <= 0) continue;
+                PetOption opt = new PetOption(pet.id(), t, pet.name() + " +" + t + " (x" + count + ")");
+                combo.addItem(opt);
+                if (pet.id().equals(equippedId) && t == equippedTier) {
+                    selectedItem = opt;
+                }
+            }
+        }
+        combo.setSelectedItem(selectedItem);
+    }
+
+    private void appendLog(String line) {
+        if (logArea.getText().isEmpty()) {
+            logArea.setText(line);
+        } else {
+            logArea.append("\n" + line);
+        }
+    }
+
+    private void notifyStateChanged() {
+        refreshUI();
+        if (onStateChanged != null) {
+            onStateChanged.run();
+        }
+    }
+
+    private record PetOption(String petId, int tier, String label) {
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+}

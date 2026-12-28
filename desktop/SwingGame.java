@@ -3,9 +3,13 @@ package desktop;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.Cursor;
+import java.awt.FlowLayout;
 import java.awt.Container;
 import desktop.ui.DarkSlateTheme;
+import desktop.area3.Area3IntegrationHelper;
+import desktop.area3.PetsPanel;
 import desktop.ui.StatsPanel;
+import core.area3.PetManager;
 import core.engine.GameEngine;
 import core.model.AchievementDefinition;
 import core.model.ClickResult;
@@ -58,11 +62,14 @@ import javax.swing.plaf.basic.BasicProgressBarUI;
 public class SwingGame {
     private static final long MANUAL_DPS_WINDOW_MS = 5000L;
     private static final int ACHIEVEMENTS_TAB_INDEX = 2;
+    private static final int PETS_TAB_INDEX = 4;
 
     private final GameEngine engine;
     private JFrame frame;
     private JTabbedPane tabs;
     private AchievementTabIcon achievementsTabIcon;
+    private PetsPanel petsPanel;
+    private final int[] lastValidTabIndex = { 0 };
 
     private JLabel areaLabel;
     private JLabel coinsLabel;
@@ -155,6 +162,36 @@ public class SwingGame {
         tabs.addTab("Loja", buildShopTab());
         tabs.addTab(null, achievementsTabIcon, buildAchievementsTab());
         tabs.addTab("Estatisticas", buildStatsTab());
+
+        PetManager petManager = engine.getPetManager();
+        petsPanel = new PetsPanel(
+                petManager,
+                () -> engine.getState().getCoins(),
+                (egg, result) -> {
+                    long cost; try { cost = ((Number)egg.getClass().getMethod("getCost").invoke(egg)).longValue(); } catch (ReflectiveOperationException ex) { return false; }
+                    if (engine.getState().getCoins() < cost) {
+                        return false;
+                    }
+                    engine.getState().spendCoins(cost);
+                    if (Boolean.TRUE.equals(invokeBool(result,"secretPityAchievementUnlocked","isSecretPityAchievementUnlocked"))) {
+                        // Conquista do pity de 250: avaliada no proximo tick/acao do GameEngine
+                        logNewClaimableAchievements();
+                    }
+                    return true;
+                },
+                () -> {
+                    syncAutoClickTimerDelay();
+                    refreshAll();
+                    startStatsUiTimer();
+                }
+        );
+        tabs.addTab("Pets", petsPanel);
+        Area3IntegrationHelper.installPetsTabGuard(
+                tabs,
+                PETS_TAB_INDEX,
+                () -> engine.getState().getUnlockedAreaOrder() >= 3,
+                lastValidTabIndex
+        );
 
         frame.setContentPane(tabs);
         syncAutoClickTimerDelay();
@@ -359,7 +396,20 @@ public class SwingGame {
         center.add(logContainer);
 
         panel.add(center, BorderLayout.CENTER);
-        return panel;
+                if (Boolean.getBoolean("clickdrop.dev")) {
+            JButton devAdd10kBtn = new JButton("DEV +10k");
+            devAdd10kBtn.addActionListener(e -> {
+                engine.getState().recordHit(10_000L, false, false);
+                appendLog("[DEV] +10.000 moedas adicionadas.");
+                syncAutoClickTimerDelay();
+                refreshAll();
+                startStatsUiTimer();
+            });
+            JPanel devBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 4));
+            devBar.add(devAdd10kBtn);
+            panel.add(devBar, BorderLayout.SOUTH);
+        }
+return panel;
     }
 
                 private JPanel buildShopTab() {
@@ -1318,6 +1368,19 @@ public class SwingGame {
         achievementsGridPanel.revalidate();
         achievementsGridPanel.repaint();
 
+        if (petsPanel != null) {
+            petsPanel.refreshUI();
+        }
+        if (tabs != null && tabs.getTabCount() > PETS_TAB_INDEX) {
+            Area3IntegrationHelper.refreshPetsTabBadge(
+                    tabs,
+                    PETS_TAB_INDEX,
+                    engine.getPetManager(),
+                    engine.getState().getUnlockedAreaOrder() >= 3,
+                    () -> engine.getState().getCoins()
+            );
+        }
+
         if (achievementsTabIcon != null) {
             achievementsTabIcon.setShowDot(claimableCount > 0);
             if (tabs != null && tabs.getTabCount() > ACHIEVEMENTS_TAB_INDEX) {
@@ -1780,4 +1843,5 @@ public class SwingGame {
             }
         }
     }
+    private static boolean invokeBool(Object o,String... n){if(o==null)return false;for(String k:n){try{Object v=o.getClass().getMethod(k).invoke(o);if(v instanceof Boolean)return (Boolean)v;}catch(Exception ignored){}}return false;}
 }

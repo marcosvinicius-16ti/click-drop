@@ -1,0 +1,1104 @@
+=== ARQUIVOS JAVA ===
+core\area3\Area3Config.java
+core\area3\PetDefinition.java
+core\area3\PetEggType.java
+core\area3\PetManager.java
+core\area3\PetRarity.java
+core\area3\PetSaveData.java
+core\engine\AchievementCatalog.java
+core\engine\AchievementCondition.java
+core\engine\AreaCatalog.java
+core\engine\GameEngine.java
+core\model\AchievementDefinition.java
+core\model\AreaDefinition.java
+core\model\ClickResult.java
+core\model\GameState.java
+core\model\TierDefinition.java
+desktop\ConsoleGame.java
+desktop\Main.java
+desktop\SwingGame.java
+desktop\area3\Area3IntegrationHelper.java
+desktop\area3\Area3ShopPanel.java
+desktop\area3\PetsPanel.java
+desktop\ui\DarkSlateTheme.java
+desktop\ui\SparklineChartPanel.java
+desktop\ui\StatsPanel.java
+
+==================== D:\click-drop\desktop\SwingGame.java (JTabbedPane|addTab|ChangeListener|setIconAt|achievement|Area3|area3) ====================
+--- Linhas 1 a 24 ---
+    1: package desktop;
+    2: 
+    3: import java.awt.event.MouseEvent;
+    4: import java.awt.event.MouseAdapter;
+    5: import java.awt.Cursor;
+    6: import java.awt.Container;
+    7: import desktop.ui.DarkSlateTheme;
+    8: import desktop.ui.StatsPanel;
+    9: import core.engine.GameEngine;
+   10: import core.model.AchievementDefinition;
+   11: import core.model.ClickResult;
+   12: import core.model.GameState;
+   13: import core.model.TierDefinition;
+   14: 
+   15: import javax.swing.BorderFactory;
+   16: import javax.swing.border.TitledBorder;
+   17: import javax.swing.Box;
+   18: import javax.swing.BoxLayout;
+   19: import javax.swing.Icon;
+   20: import javax.swing.JButton;
+   21: import javax.swing.JFrame;
+   22: import javax.swing.JLabel;
+   23: import javax.swing.JPanel;
+   24: import javax.swing.SwingUtilities;
+--- Linhas 46 a 74 ---
+   46: import java.util.TreeMap;
+   47: import javax.swing.JTextPane;
+   48: import javax.swing.text.BadLocationException;
+   49: import javax.swing.text.Element;
+   50: import javax.swing.text.SimpleAttributeSet;
+   51: import javax.swing.text.StyleConstants;
+   52: import javax.swing.text.StyledDocument;
+   53: import javax.swing.JScrollBar;
+   54: import javax.swing.JViewport;
+   55: import javax.swing.JProgressBar;
+   56: import javax.swing.plaf.basic.BasicProgressBarUI;
+   57: 
+   58: public class SwingGame {
+   59:     private static final long MANUAL_DPS_WINDOW_MS = 5000L;
+   60:     private static final int ACHIEVEMENTS_TAB_INDEX = 2;
+   61: 
+   62:     private final GameEngine engine;
+   63:     private JFrame frame;
+   64:     private JTabbedPane tabs;
+   65:     private AchievementTabIcon achievementsTabIcon;
+   66: 
+   67:     private JLabel areaLabel;
+   68:     private JLabel coinsLabel;
+   69:     private JLabel shopCoinsLabel;
+   70:     private JLabel luckLabel;
+   71:     private JLabel statusBannerLabel;
+   72:     private JButton clickButton;
+   73:     private JTextPane logArea;
+   74:     private static final int MAX_LOG_LINES = 150;
+--- Linhas 87 a 115 ---
+   87:     private final java.util.List<Double> streakSeries = new java.util.ArrayList<>();
+   88:     private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> coinsBucketHistory = new java.util.ArrayList<>();
+   89:     private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> dpsBucketHistory = new java.util.ArrayList<>();
+   90:     private final java.util.List<desktop.ui.SparklineChartPanel.BucketPoint> streakBucketHistory = new java.util.ArrayList<>();
+   91:     private long lastHistorySampleMs = 0L;
+   92:     private final long statsSessionStartMs = System.currentTimeMillis();
+   93:     private final long sessionStartMs = System.currentTimeMillis();
+   94:     private double peakCoinsHeldStat = 0.0;
+   95:     private double peakDpsStat = 0.0;
+   96:     private double bestSingleClickStat = 0.0;
+   97:     private int bestHitStreakStat = 0;
+   98:     private int bestMissStreakStat = 0;
+   99:     private final java.util.List<String> timelineEvents = new java.util.ArrayList<>();
+  100:     private final java.util.Set<String> seenPurchasedTiers = new java.util.HashSet<>();
+  101:     private final java.util.Set<String> seenUnlockedAchievements = new java.util.HashSet<>();
+  102:     private final java.util.Set<String> seenClaimedAchievements = new java.util.HashSet<>();
+  103:     private String lastTimelineAreaName = null;
+  104:     private int lastLoggedHitMilestone = 0;private boolean manualLogSkipToggle = false;
+  105:     private JTextArea statsArea;
+  106: 
+  107:     private JLabel coinPowerTitleLabel;
+  108:     private JLabel coinPowerDescLabel;
+  109:     private JLabel coinPowerCardDescLabel;
+  110:     private JButton coinPowerButton;
+  111:     private JPanel princeCard;
+  112:     private JLabel princeTitleLabel;
+  113:     private JLabel princeDescLabel;
+  114:     private JLabel princeCardDescLabel;
+  115:     private JButton princeUpgradeButton;
+--- Linhas 137 a 165 ---
+  137:     private Timer autoClickTimer;
+  138:     
+  139:     private Timer statsUiTimer;private Timer hudTimer;
+  140: 
+  141:     public SwingGame(GameEngine engine) {
+  142:         this.engine = engine;
+  143:     }
+  144: 
+  145:     public void start() {
+  146:         frame = new JFrame("Click Drop (v0.5)");
+  147:         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+  148:         frame.setSize(820, 580);
+  149:         frame.setLocationRelativeTo(null);
+  150: 
+  151:         achievementsTabIcon = new AchievementTabIcon("Conquistas");
+  152: 
+  153:         tabs = new JTabbedPane();
+  154:         tabs.addTab("Jogo", buildPlayTab());
+  155:         tabs.addTab("Loja", buildShopTab());
+  156:         tabs.addTab(null, achievementsTabIcon, buildAchievementsTab());
+  157:         tabs.addTab("Estatisticas", buildStatsTab());
+  158: 
+  159:         frame.setContentPane(tabs);
+  160:         syncAutoClickTimerDelay();
+  161:         refreshAll();
+  162:         startStatsUiTimer();
+  163:         setupTimers();
+  164: 
+  165:         frame.setVisible(true);
+--- Linhas 696 a 724 ---
+  696:             btn.setForeground(new Color(165, 165, 180));
+  697:             btn.setBorder(BorderFactory.createLineBorder(new Color(72, 72, 86), 1));
+  698:         } else if (enabled) {
+  699:             btn.setBackground(new Color(180, 138, 28));
+  700:             btn.setForeground(new Color(20, 18, 12));
+  701:             btn.setBorder(BorderFactory.createLineBorder(new Color(250, 215, 95), 1));
+  702:         } else {
+  703:             // Sem dinheiro suficiente: alto contraste para ler o preco
+  704:             btn.setBackground(new Color(54, 54, 66));
+  705:             btn.setForeground(new Color(228, 228, 238));
+  706:             btn.setBorder(BorderFactory.createLineBorder(new Color(110, 110, 130), 1));
+  707:         }
+  708:     }
+  709: 
+  710:     private JPanel buildAchievementsTab() {
+  711:         JPanel panel = new JPanel(new BorderLayout(12, 12));
+  712:         panel.setBorder(BorderFactory.createEmptyBorder(14, 14, 14, 14));
+  713: 
+  714:         achievementsCountLabel = new JLabel("Resgatadas: 0 / 0");
+  715:         achievementsCountLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
+  716:         panel.add(achievementsCountLabel, BorderLayout.NORTH);
+  717: 
+  718:         achievementsGridPanel = new JPanel(new GridLayout(0, 8, 10, 10));
+  719:         achievementsGridPanel.setBackground(new Color(28, 28, 32));
+  720: 
+  721:         JPanel gridWrapper = new JPanel(new BorderLayout());
+  722:         gridWrapper.setBackground(new Color(28, 28, 32));
+  723:         gridWrapper.add(achievementsGridPanel, BorderLayout.NORTH);
+  724: 
+--- Linhas 733 a 761 ---
+  733: 
+  734:         JPanel textCol = new JPanel(new GridLayout(3, 1, 4, 4));
+  735:         detailTitleLabel = new JLabel("Selecione um quadradinho acima.");
+  736:         detailTitleLabel.setFont(new Font("SansSerif", Font.BOLD, 15));
+  737:         detailDescLabel = new JLabel(" ");
+  738:         detailDescLabel.setFont(new Font("SansSerif", Font.PLAIN, 13));
+  739:         detailBuffLabel = new JLabel(" ");
+  740:         detailBuffLabel.setFont(new Font("SansSerif", Font.BOLD, 13));
+  741:         detailBuffLabel.setForeground(new Color(30, 120, 45));
+  742: 
+  743:         textCol.add(detailTitleLabel);
+  744:         textCol.add(detailDescLabel);
+  745:         textCol.add(detailBuffLabel);
+  746: 
+  747:         claimAchievementButton = new JButton("Resgatar conquista");
+  748:         claimAchievementButton.setPreferredSize(new Dimension(180, 42));
+  749:         claimAchievementButton.setVisible(false);
+  750:         claimAchievementButton.setEnabled(false);
+  751:         claimAchievementButton.addActionListener(e -> handleClaimSelectedAchievement());
+  752: 
+  753:         detailPanel.add(textCol, BorderLayout.CENTER);
+  754:         detailPanel.add(claimAchievementButton, BorderLayout.EAST);
+  755:         panel.add(detailPanel, BorderLayout.SOUTH);
+  756: 
+  757:         return panel;
+  758:     }
+  759: 
+  760:         private JPanel buildStatsTab() {
+  761:         if (statsPanel == null) {
+--- Linhas 842 a 870 ---
+  842:         }
+  843:     }
+  844:     private void styleGhostButton(JButton btn, Color borderColor, Color textColor) {
+  845:         DarkSlateTheme.styleGhostButton(btn, borderColor, textColor);
+  846:     }
+  847:     private void openShopTabFromGoal() {
+  848:         java.awt.Window win = javax.swing.SwingUtilities.getWindowAncestor(logArea != null ? logArea : goToShopButton);
+  849:         if (win != null) {
+  850:             selectTabbedPaneByTitle(win, "loja");
+  851:         }
+  852:         refreshAll();
+  853:     }
+  854: 
+  855:     private boolean selectTabbedPaneByTitle(java.awt.Component comp, String keyword) {
+  856:         if (comp instanceof JTabbedPane) {
+  857:             JTabbedPane tabs = (JTabbedPane) comp;
+  858:             for (int i = 0; i < tabs.getTabCount(); i++) {
+  859:                 String title = tabs.getTitleAt(i);
+  860:                 if (title != null && title.toLowerCase(java.util.Locale.ROOT).contains(keyword)) {
+  861:                     tabs.setSelectedIndex(i);
+  862:                     return true;
+  863:                 }
+  864:             }
+  865:         }
+  866:         if (comp instanceof java.awt.Container) {
+  867:             for (java.awt.Component child : ((java.awt.Container) comp).getComponents()) {
+  868:                 if (selectTabbedPaneByTitle(child, keyword)) {
+  869:                     return true;
+  870:                 }
+--- Linhas 969 a 997 ---
+  969:                         || manualUpper.contains("ERROU")
+  970:                         || manualUpper.contains("MISS");
+  971:                 boolean throttleManualVisual = engine.hasGhostPrince2() && !isSpecialManual;
+  972:                 if (throttleManualVisual) {
+  973:                     manualLogSkipToggle = !manualLogSkipToggle;
+  974:                     if (manualLogSkipToggle) {
+  975:                         appendLog(manualLine);
+  976:                     }
+  977:                 } else {
+  978:                     appendLog(manualLine);
+  979:                 }
+  980:                 if (engine.getState().isAutoClick5xArmed()) {
+  981:                     appendLog("[5X ARMADO] Proximo auto-click dara 5x!");
+  982:                 }
+  983:                 logNewClaimableAchievements();
+  984:                 syncAutoClickTimerDelay();
+  985:         refreshAll();
+  986:         startStatsUiTimer();
+  987:             }
+  988:         });
+  989:         autoClickTimer.start();
+  990: 
+  991:         hudTimer = new Timer(250, e -> updateCoinsLabel());
+  992:         logFlushTimer = new javax.swing.Timer(100, e -> flushPendingLogs());
+  993:         logFlushTimer.start();
+  994:         if (nextBuffLabel != null) {
+  995:             javax.swing.SwingUtilities.invokeLater(() -> attachNextBuffUnderLuck(nextBuffLabel));
+  996:         }
+  997:         if (logArea != null) {
+--- Linhas 1035 a 1063 ---
+ 1035:                         || manualUpper.contains("ERROU")
+ 1036:                         || manualUpper.contains("MISS");
+ 1037:                 boolean throttleManualVisual = engine.hasGhostPrince2() && !isSpecialManual;
+ 1038:                 if (throttleManualVisual) {
+ 1039:                     manualLogSkipToggle = !manualLogSkipToggle;
+ 1040:                     if (manualLogSkipToggle) {
+ 1041:                         appendLog(manualLine);
+ 1042:                     }
+ 1043:                 } else {
+ 1044:                     appendLog(manualLine);
+ 1045:                 }
+ 1046:                 if (engine.getState().isAutoClick5xArmed()) {
+ 1047:                     appendLog("[5X ARMADO] Proximo auto-click dara 5x!");
+ 1048:                 }
+ 1049:         logNewClaimableAchievements();
+ 1050:         syncAutoClickTimerDelay();
+ 1051:         refreshAll();
+ 1052:         startStatsUiTimer();
+ 1053:     }
+ 1054: 
+ 1055:     private void handleBuyPrinceUpgrade() {
+ 1056:         int prev = engine.getAutoClickUpgradeLevel();
+ 1057:         if (engine.buyAutoClickUpgrade()) {
+ 1058:             appendLog("[LOJA] " + engine.getActiveAutoClickName() + " ativo ("
+ 1059:                     + String.format(java.util.Locale.US, "%.1fs", engine.getAutoClickIntervalSecondsPrecise()) + ")");
+ 1060:             logNewClaimableAchievements();
+ 1061:         } else if (!sHasGhostHand()) {
+ 1062:             appendLog("[LOJA] Compre Mao fantasma na Area 1 primeiro.");
+ 1063:         } else if (prev < engine.getMaxAutoClickUpgradeLevel()) {
+--- Linhas 1081 a 1109 ---
+ 1081:             appendLog("[LOJA] Moedas insuficientes para o nivel " + (prevLevel + 1));
+ 1082:         }
+ 1083:         syncAutoClickTimerDelay();
+ 1084:         refreshAll();
+ 1085:         startStatsUiTimer();
+ 1086:     }
+ 1087: 
+ 1088:     private void handleBuyTier(TierDefinition tier) {
+ 1089:         boolean bought = engine.buyTier(tier.getId());
+ 1090:         if (bought) {
+ 1091:             appendLog("[LOJA] Comprado: " + tier.getName());
+ 1092:             if (tier.isUnlocksNextArea()) {
+ 1093:                 statusBannerLabel.setText("Area concluida! Nova area liberada.");
+ 1094:             }
+ 1095:             logNewClaimableAchievements();
+ 1096:         } else {
+ 1097:             appendLog("[LOJA] Nao foi possivel comprar: " + tier.getName());
+ 1098:         }
+ 1099:         syncAutoClickTimerDelay();
+ 1100:         refreshAll();
+ 1101:         startStatsUiTimer();
+ 1102:     }
+ 1103: 
+ 1104:     private void handleClaimSelectedAchievement() {
+ 1105:         if (selectedAchievementId == null) {
+ 1106:             return;
+ 1107:         }
+ 1108:         if (engine.claimAchievement(selectedAchievementId)) {
+ 1109:             for (AchievementDefinition a : engine.getAchievements()) {
+--- Linhas 1115 a 1143 ---
+ 1115:             logNewClaimableAchievements();
+ 1116:             syncAutoClickTimerDelay();
+ 1117:         refreshAll();
+ 1118:         startStatsUiTimer();
+ 1119:         }
+ 1120:     }
+ 1121: 
+ 1122:     private void logNewClaimableAchievements() {
+ 1123:         for (AchievementDefinition a : engine.consumeRecentClaimable()) {
+ 1124:             appendLog("[CONQUISTA PRONTA] " + a.getTitle() + " - " + a.getDescription()
+ 1125:                     + " Va em Conquistas para resgatar!");
+ 1126:         }
+ 1127:     }
+ 1128: 
+ 1129:     private void updateAchievementDetailPanel(AchievementDefinition a) {
+ 1130:         if (a == null) {
+ 1131:             claimAchievementButton.setVisible(false);
+ 1132:             claimAchievementButton.setEnabled(false);
+ 1133:             return;
+ 1134:         }
+ 1135:         boolean claimed = engine.isAchievementClaimed(a.getId());
+ 1136:         boolean claimable = engine.isAchievementClaimable(a.getId());
+ 1137: 
+ 1138:         if (claimed) {
+ 1139:             detailTitleLabel.setText(a.getTitle());
+ 1140:             detailDescLabel.setText(a.getDescription());
+ 1141:             detailBuffLabel.setText("Buff ativo: " + a.getBuffSummary());
+ 1142:             detailBuffLabel.setForeground(new Color(30, 120, 45));
+ 1143:             claimAchievementButton.setVisible(false);
+--- Linhas 1148 a 1176 ---
+ 1148:         if (claimable) {
+ 1149:             detailTitleLabel.setText(a.getTitle() + " (Pronta para resgatar)");
+ 1150:             detailDescLabel.setText(a.getDescription());
+ 1151:             detailBuffLabel.setText("Recompensa ao resgatar: " + a.getBuffSummary());
+ 1152:             detailBuffLabel.setForeground(new Color(180, 130, 15));
+ 1153:             claimAchievementButton.setVisible(true);
+ 1154:             claimAchievementButton.setEnabled(true);
+ 1155:             return;
+ 1156:         }
+ 1157: 
+ 1158:         detailTitleLabel.setText("Nao descoberto");
+ 1159:         detailDescLabel.setText("Continue jogando para revelar esta conquista.");
+ 1160:         detailBuffLabel.setText("Buff: ???");
+ 1161:         detailBuffLabel.setForeground(Color.GRAY);
+ 1162:         claimAchievementButton.setVisible(false);
+ 1163:         claimAchievementButton.setEnabled(false);
+ 1164:     }
+ 1165: 
+ 1166:     private String formatClickResult(ClickResult result) {
+ 1167:         String origem = result.isAutoClick() ? "[Mao fantasma]" : "[Manual]";
+ 1168:         String linha;
+ 1169:         if (!result.isHit()) {
+ 1170:             linha = origem + " Falhou (+0)";
+ 1171:         } else if (result.isDoubledByPreviousCrit()) {
+ 1172:             linha = origem + " CRITICO 2x! +" + result.getCoinsGained() + " (total: " + result.getTotalCoinsAfter() + ")";
+ 1173:         } else {
+ 1174:             linha = origem + " Acertou! +" + result.getCoinsGained() + " (total: " + result.getTotalCoinsAfter() + ")";
+ 1175:         }
+ 1176: 
+--- Linhas 1255 a 1283 ---
+ 1255:                 doc.remove(0, removeEnd.getEndOffset());
+ 1256:             }
+ 1257: 
+ 1258:             if (stickToBottom) {
+ 1259:                 logArea.setCaretPosition(doc.getLength());
+ 1260:                 if (jumpToLatestLogButton != null) {
+ 1261:                     jumpToLatestLogButton.setVisible(false);
+ 1262:                 }
+ 1263:             } else if (jumpToLatestLogButton != null) {
+ 1264:                 jumpToLatestLogButton.setVisible(true);
+ 1265:             }
+ 1266:         } catch (BadLocationException ignored) {
+ 1267:         }
+ 1268:     }
+ 1269:     private void refreshAchievementsGrid() {
+ 1270:         List<AchievementDefinition> list = engine.getAchievements();
+ 1271:         int claimedCount = 0;
+ 1272:         int claimableCount = engine.getClaimableAchievementsCount();
+ 1273:         AchievementDefinition selected = null;
+ 1274: 
+ 1275:         achievementsGridPanel.removeAll();
+ 1276:         for (AchievementDefinition a : list) {
+ 1277:             boolean claimed = engine.isAchievementClaimed(a.getId());
+ 1278:             boolean claimable = engine.isAchievementClaimable(a.getId());
+ 1279:             if (claimed) {
+ 1280:                 claimedCount++;
+ 1281:             }
+ 1282:             if (a.getId().equals(selectedAchievementId)) {
+ 1283:                 selected = a;
+--- Linhas 1295 a 1323 ---
+ 1295:                 tile.setBackground(new Color(44, 64, 48));
+ 1296:                 tile.setForeground(new Color(175, 245, 190));
+ 1297:                 tile.setBorder(BorderFactory.createLineBorder(new Color(85, 195, 115), 2));
+ 1298:             } else if (claimable) {
+ 1299:                 tile.setBackground(new Color(86, 66, 18));
+ 1300:                 tile.setForeground(new Color(255, 224, 100));
+ 1301:                 tile.setBorder(BorderFactory.createLineBorder(new Color(245, 195, 45), 3));
+ 1302:             } else {
+ 1303:                 tile.setBackground(new Color(45, 45, 52));
+ 1304:                 tile.setForeground(new Color(145, 145, 155));
+ 1305:                 tile.setBorder(BorderFactory.createLineBorder(new Color(85, 85, 95), 1));
+ 1306:             }
+ 1307: 
+ 1308:             tile.addActionListener(e -> {
+ 1309:                 selectedAchievementId = a.getId();
+ 1310:                 updateAchievementDetailPanel(a);
+ 1311:             });
+ 1312:             syncAchievementDoubleClick(tile, a.getId());
+ 1313:             achievementsGridPanel.add(tile);
+ 1314:         }
+ 1315: 
+ 1316:         achievementsCountLabel.setText("Resgatadas: " + claimedCount + " / " + list.size()
+ 1317:                 + (claimableCount > 0 ? " (" + claimableCount + " para resgatar)" : ""));
+ 1318:         achievementsGridPanel.revalidate();
+ 1319:         achievementsGridPanel.repaint();
+ 1320: 
+ 1321:         if (achievementsTabIcon != null) {
+ 1322:             achievementsTabIcon.setShowDot(claimableCount > 0);
+ 1323:             if (tabs != null && tabs.getTabCount() > ACHIEVEMENTS_TAB_INDEX) {
+--- Linhas 1442 a 1470 ---
+ 1442:             Color titleColor = isLockedArea ? new Color(130, 130, 145) : new Color(250, 220, 120);
+ 1443:             String suffix = isLockedArea ? " (Bloqueada)" : (isPastArea ? " (Anterior)" : "");
+ 1444:             String title = "Area " + order + " - " + engine.getAreaName(order) + suffix;
+ 1445:             areaBox.setBorder(BorderFactory.createCompoundBorder(
+ 1446:                     BorderFactory.createTitledBorder(
+ 1447:                             BorderFactory.createLineBorder(borderColor, isLockedArea ? 1 : 2),
+ 1448:                             title,
+ 1449:                             TitledBorder.LEFT,
+ 1450:                             TitledBorder.TOP,
+ 1451:                             new Font("SansSerif", Font.BOLD, 13),
+ 1452:                             titleColor),
+ 1453:                     BorderFactory.createEmptyBorder(10, 10, 12, 10)));
+ 1454:         }
+ 1455: 
+ 1456:         refreshAchievementsGrid();
+ 1457: 
+ 1458:         double hitRate = s.getTotalClicks() > 0 ? (s.getTotalHits() * 100.0 / s.getTotalClicks()) : 0.0;
+ 1459:         // statsArea substituido por statsPanel
+ 1460:     
+ 1461:         GameState statsState = engine.getState();
+ 1462:         java.util.List<TierDefinition> statsCatalog = engine.getCatalog();
+ 1463:         int buffsBoughtCount = (statsState != null && statsState.getPurchasedTiers() != null)
+ 1464:                 ? statsState.getPurchasedTiers().size() : 0;
+ 1465:         int buffsTotalCount = statsCatalog != null ? statsCatalog.size() : 0;
+ 1466:         int achUnlockedCount = (statsState != null && statsState.getUnlockedAchievements() != null)
+ 1467:                 ? statsState.getUnlockedAchievements().size() : 0;
+ 1468:         int achTotalCount = engine.getAchievements() != null ? engine.getAchievements().size() : 0;
+ 1469:         double totalEarnedVal = statsState != null ? (double) statsState.getLifetimeCoinsEarned() : 0.0;
+ 1470:         double currentCoinsVal = statsState != null ? (double) statsState.getCoins() : 0.0;
+--- Linhas 1479 a 1507 ---
+ 1479:                 currentCoinsVal,
+ 1480:                 currentClickVal,
+ 1481:                 dpsVal,
+ 1482:                 statsState != null ? statsState.getTotalClicks() : 0L,
+ 1483:                 statsState != null ? statsState.getCurrentHitStreak() : 0,
+ 1484:                 statsState != null ? statsState.getCurrentMissStreak() : 0,
+ 1485:                 currentClickVal,
+ 1486:                 achUnlockedCount,
+ 1487:                 achTotalCount,
+ 1488:                 buffsBoughtCount,
+ 1489:                 buffsTotalCount,
+ 1490:                 formattedTimeline
+ 1491:         );}
+ 1492: 
+ 1493:     private static final class AchievementTabIcon implements Icon {
+ 1494:         private final String text;
+ 1495:         private boolean showDot;
+ 1496: 
+ 1497:         AchievementTabIcon(String text) {
+ 1498:             this.text = text;
+ 1499:         }
+ 1500: 
+ 1501:         void setShowDot(boolean showDot) {
+ 1502:             this.showDot = showDot;
+ 1503:         }
+ 1504: 
+ 1505:         @Override
+ 1506:         public int getIconWidth() {
+ 1507:             Font font = new Font("SansSerif", Font.PLAIN, 12);
+--- Linhas 1626 a 1654 ---
+ 1626:                 recordTimelineEvent("Inicio na area: " + areaName);
+ 1627:             } else if (areaName != null && !areaName.equals(lastTimelineAreaName)) {
+ 1628:                 lastTimelineAreaName = areaName;
+ 1629:                 recordTimelineEvent("Desbloqueou/entrou na area: " + areaName);
+ 1630:             }
+ 1631: 
+ 1632:             if (s.getPurchasedTiers() != null) {
+ 1633:                 for (String tierId : s.getPurchasedTiers()) {
+ 1634:                     if (seenPurchasedTiers.add(tierId)) {
+ 1635:                         recordTimelineEvent("Comprou buff/tier: " + tierId);
+ 1636:                     }
+ 1637:                 }
+ 1638:             }
+ 1639: 
+ 1640:             if (s.getUnlockedAchievements() != null) {
+ 1641:                 for (String achId : s.getUnlockedAchievements()) {
+ 1642:                     if (seenUnlockedAchievements.add(achId)) {
+ 1643:                         recordTimelineEvent("Conquista desbloqueada: " + achId);
+ 1644:                     }
+ 1645:                 }
+ 1646:             }
+ 1647: 
+ 1648:             if (s.getClaimedAchievements() != null) {
+ 1649:                 for (String achId : s.getClaimedAchievements()) {
+ 1650:                     if (seenClaimedAchievements.add(achId)) {
+ 1651:                         recordTimelineEvent("Recompensa resgatada: " + achId);
+ 1652:                     }
+ 1653:                 }
+ 1654:             }
+--- Linhas 1705 a 1733 ---
+ 1705:                 buffsTotal,
+ 1706:                 bestHitStreakStat,
+ 1707:                 bestMissStreakStat,
+ 1708:                 bestSingleClickStat,
+ 1709:                 peakCoinsHeldStat,
+ 1710:                 peakDpsStat,
+ 1711:                 timelineText,
+ 1712:                 coinsSeries,
+ 1713:                 dpsSeries,
+ 1714:                 streakSeries,
+ 1715:                 coinsBucketHistory,
+ 1716:                 dpsBucketHistory,
+ 1717:                 streakBucketHistory
+ 1718:         ));
+ 1719:     }    private void attachAchievementDoubleClick(Component comp, String achievementId, JButton claimButton) {
+ 1720:         if (comp == null || achievementId == null) return;
+ 1721:         if (comp == claimButton || comp instanceof JButton) return;
+ 1722: 
+ 1723:         comp.addMouseListener(new MouseAdapter() {
+ 1724:             @Override
+ 1725:             public void mouseClicked(MouseEvent e) {
+ 1726:                 if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
+ 1727:                     tryClaimAchievementByDoubleClick(achievementId);
+ 1728:                 }
+ 1729:             }
+ 1730:         });
+ 1731: 
+ 1732:         if (comp instanceof Container) {
+ 1733:             Container container = (Container) comp;
+--- Linhas 1749 a 1777 ---
+ 1749:         boolean canClaim = engine.isAchievementClaimable(achievementId);
+ 1750:         Cursor targetCursor = canClaim
+ 1751:                 ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+ 1752:                 : Cursor.getDefaultCursor();
+ 1753:         tileComp.setCursor(targetCursor);
+ 1754: 
+ 1755:         if (tileComp instanceof javax.swing.JComponent) {
+ 1756:             javax.swing.JComponent jComp = (javax.swing.JComponent) tileComp;
+ 1757:             if (jComp.getClientProperty("dblClickBound") == null) {
+ 1758:                 jComp.putClientProperty("dblClickBound", Boolean.TRUE);
+ 1759:                 tileComp.addMouseListener(new MouseAdapter() {
+ 1760:                     @Override
+ 1761:                     public void mouseClicked(MouseEvent e) {
+ 1762:                         if (SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 2) {
+ 1763:                             tryClaimAchievementByDoubleClick(achievementId);
+ 1764:                         }
+ 1765:                     }
+ 1766:                 });
+ 1767:             }
+ 1768:         }
+ 1769:     }
+ 1770: 
+ 1771:     private void setCursorRecursive(Component comp, JButton claimButton, Cursor cursor) {
+ 1772:         if (comp == null) return;
+ 1773:         if (comp != claimButton) {
+ 1774:             comp.setCursor(cursor);
+ 1775:         }
+ 1776:         if (comp instanceof Container) {
+ 1777:             Container container = (Container) comp;
+
+==================== D:\click-drop\core\engine\GameEngine.java (save|load|Save|Load|spend|coins|autoClick|dps|streak|crit|achievement) ====================
+--- Linhas 1 a 15 ---
+    1: package core.engine;
+    2: 
+    3: import core.model.AchievementDefinition;
+    4: import core.model.ClickResult;
+    5: import core.model.GameState;
+    6: import core.model.TierDefinition;
+    7: 
+    8: import java.util.ArrayList;
+    9: import java.util.Collections;
+   10: import java.util.HashMap;
+   11: import java.util.List;
+   12: import java.util.Map;
+   13: import java.util.Random;
+   14: 
+   15: public class GameEngine {
+--- Linhas 19 a 43 ---
+   19:     private static final int MAX_COIN_POWER_LEVEL = 6;
+   20:     private static final long[] COIN_POWER_COSTS = { 35L, 80L, 150L, 510L, 1200L, 2100L };
+   21:     private static final long[] AUTO_CLICK_UPGRADE_COSTS = { 650L, 2500L };
+   22:     private static final String AREA_1_ID = "area_1";
+   23: 
+   24:     private final GameState state;
+   25:     private final Random random;
+   26:     private final AreaCatalog areaCatalog = new AreaCatalog();
+   27:     private final List<TierDefinition> catalog;
+   28:     private final Map<Integer, String> areaNames = new HashMap<>();
+   29:     private final Map<Integer, Double> areaHitChanceCaps = new HashMap<>();
+   30: 
+   31:     private final AchievementCatalog achievementCatalog = new AchievementCatalog();
+   32:     private final List<AchievementDefinition> recentClaimable = new ArrayList<>();
+   33: 
+   34:     public GameEngine() {
+   35:         this(new GameState(), new Random());
+   36:     }
+   37: 
+   38:     public GameEngine(GameState state, Random random) {
+   39:         this.state = state;
+   40:         this.random = random;
+   41:         for (core.model.AreaDefinition area : areaCatalog.getAllAreas()) {
+   42:             areaNames.put(area.getOrder(), area.getName());
+   43:             areaHitChanceCaps.put(area.getOrder(), area.getHitChanceCap());
+--- Linhas 53 a 77 ---
+   53:                 "one_leaf_clover", AREA_1_ID, 1,
+   54:                 "Trevo de uma folha",
+   55:                 "Aumenta 10% da sua sorte atual.",
+   56:                 20, 0.10, 0, false, 0.0, false, 0, 0.0, false));
+   57:         tiers.add(new TierDefinition(
+   58:                 "lucky_click", AREA_1_ID, 1,
+   59:                 "Clique da sorte",
+   60:                 "Aumenta 15% da sua sorte atual.",
+   61:                 60, 0.15, 0, false, 0.0, false, 0, 0.0, false));
+   62:         tiers.add(new TierDefinition(
+   63:                 "golden_finger", AREA_1_ID, 1,
+   64:                 "Dedo de ouro",
+   65:                 "Aumenta 15% da sorte atual e desbloqueia critico: 20% de chance de dobrar o proximo clique.",
+   66:                 100, 0.15, 0, true, 0.20, false, 0, 0.0, false));
+   67:         tiers.add(new TierDefinition(
+   68:                 "ghost_hand", AREA_1_ID, 1,
+   69:                 "Mao fantasma",
+   70:                 "Clica automaticamente a cada 2 segundos com 65% de chance de acerto, podendo sofrer efeito do critico.",
+   71:                 130, 0.0, 0, false, 0.0, true, 2, 0.65, false));
+   72:         tiers.add(new TierDefinition(
+   73:                 "step_ahead", AREA_1_ID, 1,
+   74:                 "Um passo a frente",
+   75:                 "Aumenta 25% da sorte atual e desbloqueia a proxima area.",
+   76:                 280, 0.25, 0, false, 0.0, false, 0, 0.0, true));
+   77:         return Collections.unmodifiableList(tiers);
+--- Linhas 80 a 104 ---
+   80:     private void buildInitialAchievements() {
+   81:         // Cliques totais (100 - 500 - 1000)
+   82:         achievementCatalog.register(
+   83:                 new AchievementDefinition(
+   84:                         "clicks_100", AchievementDefinition.Type.FIXED, 1, "100",
+   85:                         "Primeiro centena",
+   86:                         "Alcance 100 cliques totais.",
+   87:                         0.01, 0),
+   88:                 s -> s.getTotalClicks() >= 100);
+   89: 
+   90:         achievementCatalog.register(
+   91:                 new AchievementDefinition(
+   92:                         "clicks_500", AchievementDefinition.Type.FIXED, 1, "500",
+   93:                         "Engrenagem girando",
+   94:                         "Alcance 500 cliques totais.",
+   95:                         0.02, 0),
+   96:                 s -> s.getTotalClicks() >= 500);
+   97: 
+   98:         achievementCatalog.register(
+   99:                 new AchievementDefinition(
+  100:                         "clicks_1000", AchievementDefinition.Type.FIXED, 1, "1K",
+  101:                         "Milhar de cliques",
+  102:                         "Alcance 1.000 cliques totais.",
+  103:                         0.00, 1),
+  104:                 s -> s.getTotalClicks() >= 1000);
+--- Linhas 109 a 133 ---
+  109:                         "coins_life_50", AchievementDefinition.Type.FIXED, 1, "50$",
+  110:                         "Bolso aquecido",
+  111:                         "Acumule 50 moedas no total.",
+  112:                         0.01, 0),
+  113:                 s -> s.getLifetimeCoinsEarned() >= 50);
+  114: 
+  115:         achievementCatalog.register(
+  116:                 new AchievementDefinition(
+  117:                         "coins_life_250", AchievementDefinition.Type.FIXED, 1, "250",
+  118:                         "Cofre cheio",
+  119:                         "Acumule 250 moedas no total.",
+  120:                         0.02, 0),
+  121:                 s -> s.getLifetimeCoinsEarned() >= 250);
+  122: 
+  123:         achievementCatalog.register(
+  124:                 new AchievementDefinition(
+  125:                         "coins_life_600", AchievementDefinition.Type.FIXED, 1, "600",
+  126:                         "Fortuna da area",
+  127:                         "Acumule 600 moedas no total.",
+  128:                         0.00, 1),
+  129:                 s -> s.getLifetimeCoinsEarned() >= 600);
+  130: 
+  131:         // Sequencias de acertos e falhas
+  132:         achievementCatalog.register(
+  133:                 new AchievementDefinition(
+--- Linhas 136 a 160 ---
+  136:                         "Acerte 3 cliques seguidos.",
+  137:                         0.01, 0),
+  138:                 s -> s.getLongestHitStreak() >= 3);
+  139: 
+  140:         achievementCatalog.register(
+  141:                 new AchievementDefinition(
+  142:                         "streak_hit_5", AchievementDefinition.Type.FIXED, 1, "5x",
+  143:                         "Mao quente",
+  144:                         "Acerte 5 cliques seguidos.",
+  145:                         0.05, 0),
+  146:                 s -> s.getLongestHitStreak() >= 5);
+  147: 
+  148:         achievementCatalog.register(
+  149:                 new AchievementDefinition(
+  150:                         "streak_hit_8", AchievementDefinition.Type.FIXED, 1, "8x",
+  151:                         "Imparavel",
+  152:                         "Acerte 8 cliques seguidos.",
+  153:                         0.03, 0),
+  154:                 s -> s.getLongestHitStreak() >= 8);
+  155: 
+  156:         achievementCatalog.register(
+  157:                 new AchievementDefinition(
+  158:                         "streak_miss_5", AchievementDefinition.Type.FIXED, 1, "5!",
+  159:                         "Dia nublado",
+  160:                         "Erre 5 cliques seguidos.",
+--- Linhas 166 a 190 ---
+  166:                         "streak_miss_10", AchievementDefinition.Type.FIXED, 1, "10!",
+  167:                         "Paciencia de ferro",
+  168:                         "Erre 10 cliques seguidos sem desistir.",
+  169:                         0.02, 0),
+  170:                 s -> s.getLongestMissStreak() >= 10);
+  171: 
+  172:         achievementCatalog.register(
+  173:                 new AchievementDefinition(
+  174:                         "streak_miss_20", AchievementDefinition.Type.FIXED, 1, "20!",
+  175:                         "Cego de sorte",
+  176:                         "Erre 20 cliques seguidos.",
+  177:                         0.03, 0),
+  178:                 s -> s.getLongestMissStreak() >= 20);
+  179: 
+  180:         // Criticos e Mao fantasma
+  181:         achievementCatalog.register(
+  182:                 new AchievementDefinition(
+  183:                         "first_crit", AchievementDefinition.Type.FIXED, 1, "2x",
+  184:                         "Toque dourado",
+  185:                         "Arme o seu primeiro critico com o Dedo de ouro.",
+  186:                         0.02, 0),
+  187:                 s -> s.getTotalCrits() >= 1);
+  188: 
+  189:         achievementCatalog.register(
+  190:                 new AchievementDefinition(
+--- Linhas 193 a 217 ---
+  193:                         "Arme 5 criticos no total.",
+  194:                         0.02, 0),
+  195:                 s -> s.getTotalCrits() >= 5);
+  196: 
+  197:         achievementCatalog.register(
+  198:                 new AchievementDefinition(
+  199:                         "buy_ghost_hand", AchievementDefinition.Type.FIXED, 1, "MF",
+  200:                         "Parceria sobrenatural",
+  201:                         "Desbloqueie a Mao fantasma.",
+  202:                         0.02, 0),
+  203:                 s -> s.hasTier("ghost_hand"));
+  204: 
+  205:         achievementCatalog.register(
+  206:                 new AchievementDefinition(
+  207:                         "auto_25", AchievementDefinition.Type.FIXED, 1, "25A",
+  208:                         "Sombra ativa",
+  209:                         "Some 25 cliques da Mao fantasma.",
+  210:                         0.02, 0),
+  211:                 s -> s.getTotalAutoClicks() >= 25);
+  212: 
+  213:         achievementCatalog.register(
+  214:                 new AchievementDefinition(
+  215:                         "auto_100", AchievementDefinition.Type.FIXED, 1, "100A",
+  216:                         "Legiao fantasma",
+  217:                         "Some 100 cliques da Mao fantasma.",
+--- Linhas 220 a 244 ---
+  220: 
+  221:         // Loja e Peso do clique
+  222:         achievementCatalog.register(
+  223:                 new AchievementDefinition(
+  224:                         "first_tier", AchievementDefinition.Type.FIXED, 1, "T1",
+  225:                         "Primeira aposta",
+  226:                         "Compre 1 tier na loja.",
+  227:                         0.01, 0),
+  228:                 s -> !s.getPurchasedTiers().isEmpty());
+  229: 
+  230:         achievementCatalog.register(
+  231:                 new AchievementDefinition(
+  232:                         "area1_full_tiers", AchievementDefinition.Type.FIXED, 1, "ALL1",
+  233:                         "Mestre da area 1",
+  234:                         "Compre todos os tiers da Area 1.",
+  235:                         0.03, 0),
+  236:                 s -> {
+  237:                     for (TierDefinition tier : catalog) {
+  238:                         if (tier.getAreaOrder() == 1 && !s.hasTier(tier.getId())) {
+  239:                             return false;
+  240:                         }
+  241:                     }
+  242:                     return true;
+  243:                 });
+  244: 
+--- Linhas 249 a 273 ---
+  249:                         "Suba o Peso do clique para o nivel 1.",
+  250:                         0.01, 0),
+  251:                 s -> s.getCoinPowerLevel() >= 1);
+  252: 
+  253:         achievementCatalog.register(
+  254:                 new AchievementDefinition(
+  255:                         "coin_power_max_area1", AchievementDefinition.Type.FIXED, 1, "P3",
+  256:                         "Braco forte",
+  257:                         "Leve o Peso do clique ao nivel 3.",
+  258:                         0.00, 1),
+  259:                 s -> s.getCoinPowerLevel() >= MAX_COIN_POWER_LEVEL);
+  260: 
+  261:         ensureAreaAchievementsUpTo(state.getUnlockedAreaOrder());
+  262:     }
+  263: 
+  264:     public void registerAreaName(int areaOrder, String name) {
+  265:         if (areaOrder < 1 || name == null || name.isBlank()) {
+  266:             return;
+  267:         }
+  268:         areaNames.put(areaOrder, name.trim());
+  269:     }
+  270: 
+  271:     private void ensureAreaAchievementsUpTo(int maxAreaOrder) {
+  272:         for (int area = 2; area <= maxAreaOrder; area++) {
+  273:             String id = "area_reached_" + area;
+--- Linhas 284 a 308 ---
+  284:                             "A" + targetArea,
+  285:                             "Chegou na area " + areaName,
+  286:                             "Alcance a " + areaName + ".",
+  287:                             0.03,
+  288:                             0),
+  289:                     s -> s.getUnlockedAreaOrder() >= targetArea);
+  290:         }
+  291:     }
+  292: 
+  293:     public ClickResult click() {
+  294:         double hitChance = Math.min(MAX_HIT_CHANCE, getCurrentHitChance());
+  295:         ClickResult result = executeClick(false, hitChance);
+  296:         evaluateAchievements();
+  297:         return result;
+  298:     }
+  299: 
+  300:     public ClickResult tickAutoClick() {
+  301:         if (!hasAutoClicker()) {
+  302:             return null;
+  303:         }
+  304:         double hitChance = Math.min(MAX_HIT_CHANCE, getAutoClickHitChance());
+  305:         ClickResult result = executeClick(true, hitChance);
+  306:         evaluateAchievements();
+  307:         return result;
+  308:     }
+--- Linhas 312 a 336 ---
+  312:         state.setNextClickDoubleArmed(false);
+  313: 
+  314:         boolean isHit = random.nextDouble() < hitChance;
+  315:         if (!isHit) {
+  316:             state.recordMiss(isAutoClick);
+  317:             return new ClickResult(false, isAutoClick, doubledFromPrevious, false, 0, state.getCoins());
+  318:         }
+  319: 
+  320:         long baseReward = getCurrentBaseReward();
+  321:         long gained = doubledFromPrevious ? baseReward * 2L : baseReward;
+  322:         if (isAutoClick && state.isAutoClick5xArmed()) {
+  323:             gained *= 5L;
+  324:             state.setAutoClick5xArmed(false);
+  325:         }
+  326:         if (isAutoClick && hasGhostPrince2() && random.nextDouble() < 0.25) {
+  327:             state.setAutoClick5xArmed(true);
+  328:         }
+  329: 
+  330:         boolean armedNext = false;
+  331:         double critChance = getActiveCritChance();
+  332:         if (critChance > 0.0 && random.nextDouble() < critChance) {
+  333:             state.setNextClickDoubleArmed(true);
+  334:             armedNext = true;
+  335:         }
+  336: 
+--- Linhas 344 a 368 ---
+  344:             AchievementDefinition def = entry.getDefinition();
+  345:             String id = def.getId();
+  346:             if (!state.isAchievementClaimed(id)
+  347:                     && !state.isAchievementClaimable(id)
+  348:                     && entry.getCondition().isMet(state)) {
+  349:                 if (state.markAchievementClaimable(id)) {
+  350:                     recentClaimable.add(def);
+  351:                 }
+  352:             }
+  353:         }
+  354:     }
+  355: 
+  356:     public boolean claimAchievement(String achievementId) {
+  357:         if (achievementId == null) {
+  358:             return false;
+  359:         }
+  360:         boolean claimed = state.claimAchievement(achievementId);
+  361:         if (claimed) {
+  362:             evaluateAchievements();
+  363:         }
+  364:         return claimed;
+  365:     }
+  366: 
+  367:     public boolean isAchievementClaimable(String achievementId) {
+  368:         return state.isAchievementClaimable(achievementId);
+--- Linhas 371 a 395 ---
+  371:     public boolean isAchievementClaimed(String achievementId) {
+  372:         return state.isAchievementClaimed(achievementId);
+  373:     }
+  374: 
+  375:     public int getClaimableAchievementsCount() {
+  376:         return state.getClaimableAchievements().size();
+  377:     }
+  378: 
+  379:     public List<AchievementDefinition> consumeRecentClaimable() {
+  380:         if (recentClaimable.isEmpty()) {
+  381:             return Collections.emptyList();
+  382:         }
+  383:         List<AchievementDefinition> copy = new ArrayList<>(recentClaimable);
+  384:         recentClaimable.clear();
+  385:         return copy;
+  386:     }
+  387: 
+  388:     
+  389: 
+  390:     public List<AchievementDefinition> getAchievements() {
+  391:         return achievementCatalog.getDefinitions();
+  392:     }
+  393: 
+  394:     public boolean isAchievementUnlocked(String achievementId) {
+  395:         return state.hasAchievement(achievementId);
+--- Linhas 398 a 422 ---
+  398:     public double getAchievementHitChanceBonus() {
+  399:         double total = 0.0;
+  400:         for (AchievementDefinition a : achievementCatalog.getDefinitions()) {
+  401:             if (state.isAchievementClaimed(a.getId())) {
+  402:                 total += a.getHitChanceBonus();
+  403:             }
+  404:         }
+  405:         return total;
+  406:     }
+  407: 
+  408:     public long getAchievementBaseRewardBonus() {
+  409:         long total = 0L;
+  410:         for (AchievementDefinition a : achievementCatalog.getDefinitions()) {
+  411:             if (state.isAchievementClaimed(a.getId())) {
+  412:                 total += a.getBaseRewardBonus();
+  413:             }
+  414:         }
+  415:         return total;
+  416:     }
+  417: 
+  418:     public boolean hasAutoClicker() {
+  419:         for (TierDefinition tier : catalog) {
+  420:             if (state.hasTier(tier.getId()) && tier.isUnlocksAutoClicker()) {
+  421:                 return true;
+  422:             }
+--- Linhas 428 a 452 ---
+  428:         int lvl = getAutoClickUpgradeLevel();
+  429:         if (lvl >= 2) return 550;
+  430:         if (lvl >= 1) return 900;
+  431:         if (state.hasTier("ghost_hand")) return 2000;
+  432:         return 0;
+  433:     }
+  434: 
+  435:     public int getAutoClickIntervalSeconds() {
+  436:         int ms = getAutoClickIntervalMs();
+  437:         return ms <= 0 ? 0 : Math.max(1, ms / 1000);
+  438:     }
+  439: 
+  440:     public double getAutoClickHitChance() {
+  441:         int lvl = getAutoClickUpgradeLevel();
+  442:         if (lvl >= 2) return 0.75;
+  443:         if (lvl >= 1) return 0.68;
+  444:         if (state.hasTier("ghost_hand")) return 0.65;
+  445:         return 0.0;
+  446:     }
+  447: 
+  448:     public int getAutoClickUpgradeLevel() {
+  449:         int lvl = state.getAutoClickUpgradeLevel();
+  450:         if (lvl < 2 && state.hasTier("ghost_prince_2")) lvl = 2;
+  451:         else if (lvl < 1 && state.hasTier("ghost_prince_1")) lvl = 1;
+  452:         return lvl;
+--- Linhas 457 a 481 ---
+  457:     }
+  458: 
+  459:     public long getNextAutoClickUpgradeCost() {
+  460:         int lvl = getAutoClickUpgradeLevel();
+  461:         if (lvl < 0 || lvl >= AUTO_CLICK_UPGRADE_COSTS.length) return -1L;
+  462:         return AUTO_CLICK_UPGRADE_COSTS[lvl];
+  463:     }
+  464: 
+  465:     public boolean canUpgradeAutoClick() {
+  466:         return state.hasTier("ghost_hand") && getAutoClickUpgradeLevel() < getMaxAutoClickUpgradeLevel();
+  467:     }
+  468: 
+  469:     public boolean buyAutoClickUpgrade() {
+  470:         if (!canUpgradeAutoClick()) return false;
+  471:         long cost = getNextAutoClickUpgradeCost();
+  472:         if (cost < 0 || state.getCoins() < cost) return false;
+  473:         state.spendCoins(cost);
+  474:         int nextLvl = getAutoClickUpgradeLevel() + 1;
+  475:         state.setAutoClickUpgradeLevel(nextLvl);
+  476:         if (nextLvl >= 1) state.addTier("ghost_prince_1");
+  477:         if (nextLvl >= 2) state.addTier("ghost_prince_2");
+  478:         evaluateAchievements();
+  479:         return true;
+  480:     }
+  481: 
+--- Linhas 508 a 532 ---
+  508: 
+  509:     public long getNextCoinPowerCost() {
+  510:         int lvl = state.getCoinPowerLevel();
+  511:         if (lvl < 0 || lvl >= COIN_POWER_COSTS.length) {
+  512:             return -1L;
+  513:         }
+  514:         return COIN_POWER_COSTS[lvl];
+  515:     }
+  516: 
+  517:     public boolean buyCoinPowerUpgrade() {
+  518:         if (isCoinPowerMaxedForArea()) return false;
+  519:         long cost = getNextCoinPowerCost();
+  520:         if (cost < 0 || state.getCoins() < cost) return false;
+  521: 
+  522:         state.spendCoins(cost);
+  523:         state.incrementCoinPowerLevel();
+  524:         evaluateAchievements();
+  525:         return true;
+  526:     }
+  527: 
+  528:     public boolean buyTier(String tierId) {
+  529:         TierDefinition tier = findTierById(tierId);
+  530:         if (tier == null || state.hasTier(tierId)) return false;
+  531:         if (tier.getAreaOrder() > state.getUnlockedAreaOrder()) return false;
+  532:         if ("ghost_prince_1".equals(tierId)) return false;
+--- Linhas 548 a 572 ---
+  548:     }
+  549: 
+  550: 
+  551:     public double getCurrentHitChance() {
+  552:         double chance = INITIAL_HIT_CHANCE;
+  553:         for (TierDefinition tier : catalog) {
+  554:             if (state.hasTier(tier.getId()) && tier.getRelativeLuckBonus() > 0.0) {
+  555:                 double percentPoints = chance * 100.0;
+  556:                 double bonusPoints = Math.ceil(percentPoints * tier.getRelativeLuckBonus());
+  557:                 chance = (percentPoints + bonusPoints) / 100.0;
+  558:             }
+  559:         }
+  560:         chance += getAchievementHitChanceBonus();
+  561:         return Math.min(getAreaHitChanceCap(), chance);
+  562:     }
+  563: 
+  564:     public String getLuckLabel() {
+  565:         double chance = getCurrentHitChance();
+  566:         if (chance < 0.30) return "Baixa";
+  567:         if (chance < 0.50) return "Razoavel";
+  568:         if (chance < 0.65) return "Normal";
+  569:         if (chance <= 0.80) return "Alta";
+  570:         return "Muito alta";
+  571:     }
+  572: 
+--- Linhas 575 a 599 ---
+  575:         for (TierDefinition tier : catalog) {
+  576:             if (state.hasTier(tier.getId())) {
+  577:                 total += tier.getBaseRewardBonus();
+  578:             }
+  579:         }
+  580:         return total;
+  581:     }
+  582: 
+  583:     public double getActiveCritChance() {
+  584:         double highest = 0.0;
+  585:         for (TierDefinition tier : catalog) {
+  586:             if (state.hasTier(tier.getId()) && tier.isUnlocksCrit()) {
+  587:                 highest = Math.max(highest, tier.getCritChance());
+  588:             }
+  589:         }
+  590:         if (state.hasTier("golden_rain")) {
+  591:             highest = Math.max(highest, 0.35);
+  592:         }
+  593:         return highest;
+  594:     }
+  595: 
+  596:     public String getAreaName(int areaOrder) {
+  597:         return areaNames.getOrDefault(areaOrder, "Area " + areaOrder);
+  598:     }
+  599: 

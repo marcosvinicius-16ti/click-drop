@@ -1,0 +1,12 @@
+package desktop.area3;
+
+import java.awt.BorderLayout;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+
+public class Area3ShopPanel extends JPanel {
+    public Area3ShopPanel() {
+        super(new BorderLayout());
+        add(new JLabel("Área 3 - Melhorias (em construção)"), BorderLayout.CENTER);
+    }
+}
